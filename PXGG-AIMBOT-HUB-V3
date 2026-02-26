@@ -1,3 +1,4 @@
+-- PXGG MENU v4
 -- INSERT = Abrir/Fechar
 -- U = Cima | J = Baixo | K = Confirmar/+ | H = Voltar/-
 
@@ -137,7 +138,7 @@ Instance.new("UICorner",Logo).CornerRadius = UDim.new(0,8)
 local LogoT = Instance.new("TextLabel")
 LogoT.Size = UDim2.new(1,0,1,0)
 LogoT.BackgroundTransparency = 1
-LogoT.Text = "V"
+LogoT.Text = "P"
 LogoT.TextSize = 22
 LogoT.Font = Enum.Font.GothamBlack
 LogoT.TextColor3 = Color3.fromRGB(10,10,10)
@@ -149,7 +150,7 @@ TitleL.Size = UDim2.new(1,-80,0,28)
 TitleL.Position = UDim2.new(0,66,0,16)
 TitleL.BackgroundTransparency = 1
 TitleL.TextColor3 = Color3.fromRGB(255,255,255)
-TitleL.Text = "VELOCITY MENU"
+TitleL.Text = "PXGG MENU"
 TitleL.TextSize = 18
 TitleL.Font = Enum.Font.GothamBlack
 TitleL.TextXAlignment = Enum.TextXAlignment.Left
@@ -986,7 +987,7 @@ local TITLES = {
 M.Friends = BuildFriendsMenu()
 
 local function CurMenu()
-    if #Stack==0 then return M.Main,"VELOCITY MENU" end
+    if #Stack==0 then return M.Main,"PXGG MENU" end
     local k = Stack[#Stack]
     if k=="Friends" then M.Friends=BuildFriendsMenu() end
     return M[k], TITLES[k] or k
