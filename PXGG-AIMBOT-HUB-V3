@@ -1,0 +1,2500 @@
+-- INSERT = Abrir/Fechar
+-- U = Cima | J = Baixo | K = Confirmar/+ | H = Voltar/-
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local HttpService = game:GetService("HttpService")
+local Camera = workspace.CurrentCamera
+local LP = Players.LocalPlayer
+
+local RGBHue = 0
+local AC = Color3.fromRGB(80,200,255)
+
+local function HSV(h)
+    local hv = RGBHue+(h or 0)
+    hv = hv - math.floor(hv)
+    return Color3.fromHSV(hv, 1, 1)
+end
+
+local PRESETS = {
+    Color3.fromRGB(80,200,255),
+    Color3.fromRGB(255,50,50),
+    Color3.fromRGB(50,255,50),
+    Color3.fromRGB(255,255,0),
+    Color3.fromRGB(200,80,255),
+    Color3.fromRGB(255,165,0),
+    Color3.fromRGB(255,255,255),
+    Color3.fromRGB(255,105,180),
+}
+local CNAMES = {"Ciano","Vermelho","Verde","Amarelo","Roxo","Laranja","Branco","Rosa"}
+local AIMS = {"Head","UpperTorso","HumanoidRootPart","LowerTorso"}
+
+local C = {
+    AimOn=false, AimSmooth=8, AimFOV=150, AimPart=1,
+    AimTeam=false, AimVis=false, ShowFOV=true, FOVThick=1,
+    AimKey=2, AimPred=false, AimPredV=5,
+    AimKey=2, AimPred=false, AimPredV=5,
+    SilentOn=false, SilentFOV=300,
+    ESPOn=false, ESPBox=true, ESPCorner=false, ESPName=true,
+    ESPDist=true, ESPHp=true, ESPSkel=false, ESPTrace=false,
+    ESPDot=false, ESPTeam=false, ESPMaxD=1000, ESPNSz=14,
+    SpeedOn=false, SpeedV=24, Sprint=false, SprintV=28,
+    NoClip=false, InfJump=false, HiJump=false, JumpPow=80,
+    LowGrav=false, GravV=40, FlyOn=false, FlySpd=60,
+    God=false, AutoResp=false, AntiRag=false,
+    NoRecl=false, InfAmmo=false, AutoRel=false,
+    Bright=false, BrightV=3, NoFog=false, NoSky=false,
+    Cross=false, CrossSz=10, CrossGap=4,
+    Coords=false, FPSOn=false, ThirdP=false, TPDist=15,
+    TimeOn=false, TimeV=14,
+    AntiAFK=false, Ping=false, HideName=false,
+    RGB=false, RGBSpd=3,
+    MenuC=1, ESPC=2, FOVC=1, SkelC=1, TraceC=4,
+}
+
+local function GC(idx, off)
+    if C.RGB then return HSV(off or 0) end
+    return PRESETS[idx] or PRESETS[1]
+end
+
+-- SILENT AIM - variaveis globais (declaradas antes de tudo)
+local SilentOn        = false   -- espelho de C.SilentOn para acesso rapido
+local SilentKey       = Enum.UserInputType.MouseButton1
+local SilentKeyName   = "Mouse1"
+local SilentWaiting   = false   -- a aguardar tecla para rebind
+local SilentOpenTime = 0        -- tick() quando o popup abriu
+local SKPopup         = nil     -- definido apos SG ser criado
+local SKPopupCur      = nil
+
+-- GUI
+local SG = Instance.new("ScreenGui")
+SG.Name = "VelocityV4"
+SG.ResetOnSpawn = false
+SG.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+pcall(function() if syn and syn.protect_gui then syn.protect_gui(SG) end end)
+SG.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+
+local MW = 340
+local IH = 36
+local HH = 72
+local FH = 30
+
+local MF = Instance.new("Frame")
+MF.Size = UDim2.new(0,MW,0,10)
+MF.Position = UDim2.new(0,40,0,100)  -- posicao fixa, nao relativa
+MF.BackgroundTransparency = 1
+MF.Active = true
+MF.Draggable = true
+MF.Parent = SG
+
+local Sh = Instance.new("Frame")
+Sh.Size = UDim2.new(1,14,1,14)
+Sh.Position = UDim2.new(0,-7,0,7)
+Sh.BackgroundColor3 = Color3.fromRGB(0,0,0)
+Sh.BackgroundTransparency = 0.6
+Sh.BorderSizePixel = 0
+Sh.ZIndex = 0
+Sh.Parent = MF
+Instance.new("UICorner",Sh).CornerRadius = UDim.new(0,14)
+
+local Hd = Instance.new("Frame")
+Hd.Size = UDim2.new(1,0,0,HH)
+Hd.BackgroundColor3 = Color3.fromRGB(6,6,10)
+Hd.BorderSizePixel = 0
+Hd.ZIndex = 2
+Hd.Parent = MF
+Instance.new("UICorner",Hd).CornerRadius = UDim.new(0,8)
+
+local HdBar = Instance.new("Frame")
+HdBar.Name = "HdBar"
+HdBar.Size = UDim2.new(1,0,0,5)
+HdBar.BackgroundColor3 = AC
+HdBar.BorderSizePixel = 0
+HdBar.ZIndex = 3
+HdBar.Parent = Hd
+Instance.new("UICorner",HdBar).CornerRadius = UDim.new(0,4)
+
+local HdBarFx = Instance.new("Frame")
+HdBarFx.Size = UDim2.new(1,0,0.5,0)
+HdBarFx.Position = UDim2.new(0,0,0.5,0)
+HdBarFx.BackgroundColor3 = AC
+HdBarFx.BorderSizePixel = 0
+HdBarFx.ZIndex = 3
+HdBarFx.Parent = HdBar
+
+local Logo = Instance.new("Frame")
+Logo.Name = "Logo"
+Logo.Size = UDim2.new(0,44,0,44)
+Logo.Position = UDim2.new(0,12,0,16)
+Logo.BackgroundColor3 = AC
+Logo.BorderSizePixel = 0
+Logo.ZIndex = 3
+Logo.Parent = Hd
+Instance.new("UICorner",Logo).CornerRadius = UDim.new(0,8)
+
+local LogoT = Instance.new("TextLabel")
+LogoT.Size = UDim2.new(1,0,1,0)
+LogoT.BackgroundTransparency = 1
+LogoT.Text = "V"
+LogoT.TextSize = 22
+LogoT.Font = Enum.Font.GothamBlack
+LogoT.TextColor3 = Color3.fromRGB(10,10,10)
+LogoT.ZIndex = 4
+LogoT.Parent = Logo
+
+local TitleL = Instance.new("TextLabel")
+TitleL.Size = UDim2.new(1,-80,0,28)
+TitleL.Position = UDim2.new(0,66,0,16)
+TitleL.BackgroundTransparency = 1
+TitleL.TextColor3 = Color3.fromRGB(255,255,255)
+TitleL.Text = "VELOCITY MENU"
+TitleL.TextSize = 18
+TitleL.Font = Enum.Font.GothamBlack
+TitleL.TextXAlignment = Enum.TextXAlignment.Left
+TitleL.ZIndex = 3
+TitleL.Parent = Hd
+
+local SubL = Instance.new("TextLabel")
+SubL.Name = "SubL"
+SubL.Size = UDim2.new(1,-80,0,16)
+SubL.Position = UDim2.new(0,66,0,44)
+SubL.BackgroundTransparency = 1
+SubL.TextColor3 = AC
+SubL.Text = "v4.0  |  INSERT p/ fechar"
+SubL.TextSize = 11
+SubL.Font = Enum.Font.Gotham
+SubL.TextXAlignment = Enum.TextXAlignment.Left
+SubL.ZIndex = 3
+SubL.Parent = Hd
+
+local IC = Instance.new("Frame")
+IC.Size = UDim2.new(1,0,0,0)
+IC.Position = UDim2.new(0,0,0,HH)
+IC.BackgroundTransparency = 1
+IC.ZIndex = 3
+IC.ClipsDescendants = false
+IC.Parent = MF
+
+local Ft = Instance.new("Frame")
+Ft.Size = UDim2.new(1,0,0,FH)
+Ft.Position = UDim2.new(0,0,0,HH)  -- posicao inicial (atualizada no Rebuild)
+Ft.BackgroundColor3 = Color3.fromRGB(6,6,10)
+Ft.BorderSizePixel = 0
+Ft.ZIndex = 2
+Ft.Parent = MF
+Instance.new("UICorner",Ft).CornerRadius = UDim.new(0,8)
+
+local FtBar = Instance.new("Frame")
+FtBar.Name = "FtBar"
+FtBar.Size = UDim2.new(1,0,0,4)
+FtBar.Position = UDim2.new(0,0,1,-4)
+FtBar.BackgroundColor3 = AC
+FtBar.BorderSizePixel = 0
+FtBar.ZIndex = 3
+FtBar.Parent = Ft
+Instance.new("UICorner",FtBar).CornerRadius = UDim.new(0,4)
+
+local FtBarFx = Instance.new("Frame")
+FtBarFx.Size = UDim2.new(1,0,0.5,0)
+FtBarFx.BackgroundColor3 = AC
+FtBarFx.BorderSizePixel = 0
+FtBarFx.ZIndex = 3
+FtBarFx.Parent = FtBar
+
+local FtL = Instance.new("TextLabel")
+FtL.Size = UDim2.new(1,0,1,-4)
+FtL.BackgroundTransparency = 1
+FtL.TextColor3 = Color3.fromRGB(140,140,140)
+FtL.TextSize = 11
+FtL.Font = Enum.Font.Gotham
+FtL.Text = "U/J Navegar   K Confirmar   H Voltar"
+FtL.ZIndex = 3
+FtL.Parent = Ft
+
+local HudF = Instance.new("Frame")
+HudF.Size = UDim2.new(0,280,0,22)
+HudF.Position = UDim2.new(0,8,1,-32)
+HudF.BackgroundColor3 = Color3.fromRGB(0,0,0)
+HudF.BackgroundTransparency = 0.45
+HudF.BorderSizePixel = 0
+HudF.Visible = false
+HudF.Parent = SG
+Instance.new("UICorner",HudF).CornerRadius = UDim.new(0,5)
+
+local HudT = Instance.new("TextLabel")
+HudT.Size = UDim2.new(1,-8,1,0)
+HudT.Position = UDim2.new(0,6,0,0)
+HudT.BackgroundTransparency = 1
+HudT.TextColor3 = Color3.fromRGB(220,220,220)
+HudT.TextSize = 11
+HudT.Font = Enum.Font.Code
+HudT.TextXAlignment = Enum.TextXAlignment.Left
+HudT.Parent = HudF
+
+local FpsL = Instance.new("TextLabel")
+FpsL.Size = UDim2.new(0,90,0,22)
+FpsL.Position = UDim2.new(1,-98,1,-32)
+FpsL.BackgroundColor3 = Color3.fromRGB(0,0,0)
+FpsL.BackgroundTransparency = 0.45
+FpsL.BorderSizePixel = 0
+FpsL.TextSize = 11
+FpsL.Font = Enum.Font.Code
+FpsL.TextColor3 = Color3.fromRGB(80,255,80)
+FpsL.Visible = false
+FpsL.Parent = SG
+Instance.new("UICorner",FpsL).CornerRadius = UDim.new(0,5)
+
+local CH = {}
+for i=1,4 do
+    CH[i] = Drawing.new("Line")
+    CH[i].Color = Color3.fromRGB(255,255,255)
+    CH[i].Thickness = 1.5
+    CH[i].Visible = false
+end
+
+-- PAINEL MEU PLAYER
+local InfoPW = 220
+
+local InfoPF = Instance.new("Frame")
+InfoPF.Name = "InfoPlayerFrame"
+InfoPF.Size = UDim2.new(0,InfoPW,0,10)
+InfoPF.BackgroundTransparency = 1
+InfoPF.Visible = false
+InfoPF.ZIndex = 1
+InfoPF.Parent = SG
+
+local InfoPSh = Instance.new("Frame")
+InfoPSh.Size = UDim2.new(1,14,1,14)
+InfoPSh.Position = UDim2.new(0,-7,0,7)
+InfoPSh.BackgroundColor3 = Color3.fromRGB(0,0,0)
+InfoPSh.BackgroundTransparency = 0.6
+InfoPSh.BorderSizePixel = 0
+InfoPSh.ZIndex = 0
+InfoPSh.Parent = InfoPF
+Instance.new("UICorner",InfoPSh).CornerRadius = UDim.new(0,14)
+
+local InfoPBody = Instance.new("Frame")
+InfoPBody.Name = "InfoPBody"
+InfoPBody.Size = UDim2.new(1,0,1,0)
+InfoPBody.BackgroundColor3 = Color3.fromRGB(8,8,13)
+InfoPBody.BorderSizePixel = 0
+InfoPBody.ZIndex = 2
+InfoPBody.Parent = InfoPF
+Instance.new("UICorner",InfoPBody).CornerRadius = UDim.new(0,8)
+
+local InfoPBar = Instance.new("Frame")
+InfoPBar.Size = UDim2.new(1,0,0,5)
+InfoPBar.BackgroundColor3 = AC
+InfoPBar.BorderSizePixel = 0
+InfoPBar.ZIndex = 3
+InfoPBar.Parent = InfoPBody
+Instance.new("UICorner",InfoPBar).CornerRadius = UDim.new(0,4)
+
+local InfoPBarFx = Instance.new("Frame")
+InfoPBarFx.Size = UDim2.new(1,0,0.5,0)
+InfoPBarFx.Position = UDim2.new(0,0,0.5,0)
+InfoPBarFx.BackgroundColor3 = AC
+InfoPBarFx.BorderSizePixel = 0
+InfoPBarFx.ZIndex = 3
+InfoPBarFx.Parent = InfoPBar
+
+local InfoPTitle = Instance.new("TextLabel")
+InfoPTitle.Size = UDim2.new(1,-10,0,22)
+InfoPTitle.Position = UDim2.new(0,8,0,8)
+InfoPTitle.BackgroundTransparency = 1
+InfoPTitle.Text = "MEU PERFIL"
+InfoPTitle.TextColor3 = Color3.fromRGB(255,255,255)
+InfoPTitle.TextSize = 12
+InfoPTitle.Font = Enum.Font.GothamBlack
+InfoPTitle.TextXAlignment = Enum.TextXAlignment.Left
+InfoPTitle.ZIndex = 4
+InfoPTitle.Parent = InfoPBody
+
+local InfoPDiv = Instance.new("Frame")
+InfoPDiv.Size = UDim2.new(1,-16,0,1)
+InfoPDiv.Position = UDim2.new(0,8,0,32)
+InfoPDiv.BackgroundColor3 = Color3.fromRGB(35,35,50)
+InfoPDiv.BorderSizePixel = 0
+InfoPDiv.ZIndex = 3
+InfoPDiv.Parent = InfoPBody
+
+local InfoPList = Instance.new("Frame")
+InfoPList.Name = "InfoPList"
+InfoPList.Size = UDim2.new(1,-16,0,0)
+InfoPList.Position = UDim2.new(0,8,0,38)
+InfoPList.BackgroundTransparency = 1
+InfoPList.ZIndex = 3
+InfoPList.Parent = InfoPBody
+
+local HPBarBg = Instance.new("Frame")
+HPBarBg.Name = "HPBarBg"
+HPBarBg.Size = UDim2.new(1,0,0,6)
+HPBarBg.BackgroundColor3 = Color3.fromRGB(35,35,50)
+HPBarBg.BorderSizePixel = 0
+HPBarBg.ZIndex = 4
+HPBarBg.Parent = InfoPList
+Instance.new("UICorner",HPBarBg).CornerRadius = UDim.new(1,0)
+
+local HPBarFill = Instance.new("Frame")
+HPBarFill.Name = "HPBarFill"
+HPBarFill.Size = UDim2.new(1,0,1,0)
+HPBarFill.BackgroundColor3 = Color3.fromRGB(50,220,50)
+HPBarFill.BorderSizePixel = 0
+HPBarFill.ZIndex = 5
+HPBarFill.Parent = HPBarBg
+Instance.new("UICorner",HPBarFill).CornerRadius = UDim.new(1,0)
+
+-- PAINEL FRIEND/PLAYER
+local InfoFF = Instance.new("Frame")
+InfoFF.Name = "InfoFriendFrame"
+InfoFF.Size = UDim2.new(0,InfoPW,0,10)
+InfoFF.BackgroundTransparency = 1
+InfoFF.Visible = false
+InfoFF.ZIndex = 1
+InfoFF.Parent = SG
+
+local InfoFSh = Instance.new("Frame")
+InfoFSh.Size = UDim2.new(1,14,1,14)
+InfoFSh.Position = UDim2.new(0,-7,0,7)
+InfoFSh.BackgroundColor3 = Color3.fromRGB(0,0,0)
+InfoFSh.BackgroundTransparency = 0.6
+InfoFSh.BorderSizePixel = 0
+InfoFSh.ZIndex = 0
+InfoFSh.Parent = InfoFF
+Instance.new("UICorner",InfoFSh).CornerRadius = UDim.new(0,14)
+
+local InfoFBody = Instance.new("Frame")
+InfoFBody.Name = "InfoFBody"
+InfoFBody.Size = UDim2.new(1,0,1,0)
+InfoFBody.BackgroundColor3 = Color3.fromRGB(8,8,13)
+InfoFBody.BorderSizePixel = 0
+InfoFBody.ZIndex = 2
+InfoFBody.Parent = InfoFF
+Instance.new("UICorner",InfoFBody).CornerRadius = UDim.new(0,8)
+
+local InfoFBar = Instance.new("Frame")
+InfoFBar.Size = UDim2.new(1,0,0,5)
+InfoFBar.BackgroundColor3 = Color3.fromRGB(50,200,100)
+InfoFBar.BorderSizePixel = 0
+InfoFBar.ZIndex = 3
+InfoFBar.Parent = InfoFBody
+Instance.new("UICorner",InfoFBar).CornerRadius = UDim.new(0,4)
+
+local InfoFBarFx = Instance.new("Frame")
+InfoFBarFx.Size = UDim2.new(1,0,0.5,0)
+InfoFBarFx.Position = UDim2.new(0,0,0.5,0)
+InfoFBarFx.BackgroundColor3 = Color3.fromRGB(50,200,100)
+InfoFBarFx.BorderSizePixel = 0
+InfoFBarFx.ZIndex = 3
+InfoFBarFx.Parent = InfoFBar
+
+local InfoFTitle = Instance.new("TextLabel")
+InfoFTitle.Size = UDim2.new(1,-10,0,22)
+InfoFTitle.Position = UDim2.new(0,8,0,8)
+InfoFTitle.BackgroundTransparency = 1
+InfoFTitle.Text = "INFO JOGADOR"
+InfoFTitle.TextColor3 = Color3.fromRGB(255,255,255)
+InfoFTitle.TextSize = 12
+InfoFTitle.Font = Enum.Font.GothamBlack
+InfoFTitle.TextXAlignment = Enum.TextXAlignment.Left
+InfoFTitle.ZIndex = 4
+InfoFTitle.Parent = InfoFBody
+
+local InfoFDiv = Instance.new("Frame")
+InfoFDiv.Size = UDim2.new(1,-16,0,1)
+InfoFDiv.Position = UDim2.new(0,8,0,32)
+InfoFDiv.BackgroundColor3 = Color3.fromRGB(35,35,50)
+InfoFDiv.BorderSizePixel = 0
+InfoFDiv.ZIndex = 3
+InfoFDiv.Parent = InfoFBody
+
+local InfoFList = Instance.new("Frame")
+InfoFList.Name = "InfoFList"
+InfoFList.Size = UDim2.new(1,-16,0,0)
+InfoFList.Position = UDim2.new(0,8,0,38)
+InfoFList.BackgroundTransparency = 1
+InfoFList.ZIndex = 3
+InfoFList.Parent = InfoFBody
+
+local FHPBarBg = Instance.new("Frame")
+FHPBarBg.Name = "FHPBarBg"
+FHPBarBg.Size = UDim2.new(1,0,0,6)
+FHPBarBg.BackgroundColor3 = Color3.fromRGB(35,35,50)
+FHPBarBg.BorderSizePixel = 0
+FHPBarBg.ZIndex = 4
+FHPBarBg.Parent = InfoFList
+Instance.new("UICorner",FHPBarBg).CornerRadius = UDim.new(1,0)
+
+local FHPBarFill = Instance.new("Frame")
+FHPBarFill.Name = "FHPBarFill"
+FHPBarFill.Size = UDim2.new(1,0,1,0)
+FHPBarFill.BackgroundColor3 = Color3.fromRGB(50,220,50)
+FHPBarFill.BorderSizePixel = 0
+FHPBarFill.ZIndex = 5
+FHPBarFill.Parent = FHPBarBg
+Instance.new("UICorner",FHPBarFill).CornerRadius = UDim.new(1,0)
+
+-- FUNCOES DOS PAINEIS
+local InfoLineH = 20
+
+local function ClearList(frame)
+    for _, ch in ipairs(frame:GetChildren()) do
+        if ch:IsA("TextLabel") then ch:Destroy() end
+    end
+end
+
+local function AddLine(frame, label, value, yPos, labelCol, valueCol)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(0.45,0,0,InfoLineH)
+    lbl.Position = UDim2.new(0,0,0,yPos)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = label
+    lbl.TextColor3 = labelCol or Color3.fromRGB(130,130,160)
+    lbl.TextSize = 11
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.ZIndex = 5
+    lbl.Parent = frame
+    local val = Instance.new("TextLabel")
+    val.Size = UDim2.new(0.55,-2,0,InfoLineH)
+    val.Position = UDim2.new(0.45,2,0,yPos)
+    val.BackgroundTransparency = 1
+    val.Text = tostring(value)
+    val.TextColor3 = valueCol or Color3.fromRGB(220,220,220)
+    val.TextSize = 11
+    val.Font = Enum.Font.Gotham
+    val.TextXAlignment = Enum.TextXAlignment.Left
+    val.TextTruncate = Enum.TextTruncate.AtEnd
+    val.ZIndex = 5
+    val.Parent = frame
+end
+
+local function PositionSidePanel(panel)
+    local mfAbs = MF.AbsolutePosition
+    local mfSz = MF.AbsoluteSize
+    panel.Position = UDim2.new(0, mfAbs.X + mfSz.X + 8, 0, mfAbs.Y)
+end
+
+local function UpdateMyInfoPanel()
+    ClearList(InfoPList)
+    local y = 0
+    local lineGap = InfoLineH + 2
+    local dn = LP.DisplayName or LP.Name
+    local un = LP.Name
+    AddLine(InfoPList, "Nome:", dn, y, nil, Color3.fromRGB(255,220,80))
+    y = y + lineGap
+    if dn ~= un then
+        AddLine(InfoPList, "@Username:", "@"..un, y)
+        y = y + lineGap
+    end
+    AddLine(InfoPList, "ID:", tostring(LP.UserId), y, nil, Color3.fromRGB(100,200,255))
+    y = y + lineGap
+    local teamName = "Nenhum"
+    pcall(function()
+        if LP.Team then teamName = LP.Team.Name end
+    end)
+    AddLine(InfoPList, "Team:", teamName, y)
+    y = y + lineGap
+    local ch = LP.Character
+    local hm = ch and ch:FindFirstChildOfClass("Humanoid")
+    local hp = 0
+    local maxhp = 100
+    if hm then
+        hp = math.floor(hm.Health)
+        maxhp = math.floor(hm.MaxHealth)
+    end
+    local hpPct = 0
+    if maxhp > 0 then hpPct = hp/maxhp end
+    local hpCol = Color3.fromRGB(math.floor(255*(1-hpPct)), math.floor(255*hpPct), 0)
+    AddLine(InfoPList, "Vida:", hp.."/"..maxhp, y, nil, hpCol)
+    y = y + lineGap
+    HPBarBg.Position = UDim2.new(0,0,0,y)
+    HPBarFill.Size = UDim2.new(math.clamp(hpPct,0,1),0,1,0)
+    HPBarFill.BackgroundColor3 = hpCol
+    y = y + 12
+    local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        local p = hrp.Position
+        AddLine(InfoPList, "Pos X:", tostring(math.floor(p.X)), y)
+        y = y + lineGap
+        AddLine(InfoPList, "Pos Y:", tostring(math.floor(p.Y)), y)
+        y = y + lineGap
+        AddLine(InfoPList, "Pos Z:", tostring(math.floor(p.Z)), y)
+        y = y + lineGap
+    end
+    if hm then
+        AddLine(InfoPList, "WalkSpeed:", tostring(math.floor(hm.WalkSpeed)), y)
+        y = y + lineGap
+        AddLine(InfoPList, "JumpPower:", tostring(math.floor(hm.JumpPower)), y)
+        y = y + lineGap
+    end
+    local ok, pg = pcall(function() return LP:GetNetworkPing() end)
+    if ok then
+        local pingMs = math.floor(pg*1000)
+        local pingCol = Color3.fromRGB(255,150,50)
+        if pg < 0.1 then pingCol = Color3.fromRGB(80,255,80) end
+        AddLine(InfoPList, "Ping:", pingMs.."ms", y, nil, pingCol)
+        y = y + lineGap
+    end
+    local age = LP.AccountAge or 0
+    local years = math.floor(age/365)
+    local ageY = years*365
+    local months = math.floor((age-ageY)/30)
+    local ageRem = age - ageY - (months*30)
+    local ageStr = ""
+    if years > 0 then
+        ageStr = years.."a "..months.."m"
+    else
+        ageStr = months.."m "..ageRem.."d"
+    end
+    AddLine(InfoPList, "Conta:", ageStr, y, nil, Color3.fromRGB(180,140,255))
+    y = y + lineGap
+    local mem = "Nenhum"
+    local memCol = Color3.fromRGB(150,150,150)
+    pcall(function()
+        if LP.MembershipType == Enum.MembershipType.Premium then
+            mem = "Premium *"
+            memCol = Color3.fromRGB(255,215,0)
+        end
+    end)
+    AddLine(InfoPList, "Membro:", mem, y, nil, memCol)
+    y = y + lineGap
+    local totalH = y + 10
+    InfoPList.Size = UDim2.new(1,-16,0,totalH)
+    InfoPBody.Size = UDim2.new(1,0,0,totalH+42)
+    InfoPF.Size = UDim2.new(0,InfoPW,0,totalH+42)
+end
+
+local FriendInfoTarget = nil
+
+local function UpdateFriendInfoPanel(pl)
+    if not pl then
+        InfoFF.Visible = false
+        return
+    end
+    FriendInfoTarget = pl
+    ClearList(InfoFList)
+    local y = 0
+    local lineGap = InfoLineH + 2
+    InfoFTitle.Text = "INFO: "..pl.Name
+    local dn = pl.DisplayName or pl.Name
+    local un = pl.Name
+    AddLine(InfoFList, "Nome:", dn, y, nil, Color3.fromRGB(255,220,80))
+    y = y + lineGap
+    if dn ~= un then
+        AddLine(InfoFList, "@Username:", "@"..un, y)
+        y = y + lineGap
+    end
+    AddLine(InfoFList, "ID:", tostring(pl.UserId), y, nil, Color3.fromRGB(100,200,255))
+    y = y + lineGap
+    local teamName = "Nenhum"
+    pcall(function()
+        if pl.Team then teamName = pl.Team.Name end
+    end)
+    AddLine(InfoFList, "Team:", teamName, y)
+    y = y + lineGap
+    local ch = pl.Character
+    local hm = ch and ch:FindFirstChildOfClass("Humanoid")
+    local hp = 0
+    local maxhp = 100
+    if hm then
+        hp = math.floor(hm.Health)
+        maxhp = math.floor(hm.MaxHealth)
+    end
+    local hpPct = 0
+    if maxhp > 0 then hpPct = hp/maxhp end
+    local hpCol = Color3.fromRGB(math.floor(255*(1-hpPct)), math.floor(255*hpPct), 0)
+    local aliveStr = hp.."/"..maxhp
+    local aliveCol = hpCol
+    if hm == nil or hm.Health <= 0 then
+        aliveStr = "Morto"
+        aliveCol = Color3.fromRGB(255,60,60)
+    end
+    AddLine(InfoFList, "Vida:", aliveStr, y, nil, aliveCol)
+    y = y + lineGap
+    FHPBarBg.Position = UDim2.new(0,0,0,y)
+    FHPBarFill.Size = UDim2.new(math.clamp(hpPct,0,1),0,1,0)
+    FHPBarFill.BackgroundColor3 = hpCol
+    y = y + 12
+    local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        local p = hrp.Position
+        local myHRP = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+        if myHRP then
+            local dist = math.floor((myHRP.Position-p).Magnitude)
+            local distCol = Color3.fromRGB(200,200,200)
+            if dist < 20 then distCol = Color3.fromRGB(255,100,100) end
+            AddLine(InfoFList, "Distancia:", dist.."m", y, nil, distCol)
+            y = y + lineGap
+        end
+        AddLine(InfoFList, "Pos X:", tostring(math.floor(p.X)), y)
+        y = y + lineGap
+        AddLine(InfoFList, "Pos Y:", tostring(math.floor(p.Y)), y)
+        y = y + lineGap
+        AddLine(InfoFList, "Pos Z:", tostring(math.floor(p.Z)), y)
+        y = y + lineGap
+    else
+        AddLine(InfoFList, "Pos:", "Sem personagem", y)
+        y = y + lineGap
+    end
+    if hm then
+        AddLine(InfoFList, "WalkSpeed:", tostring(math.floor(hm.WalkSpeed)), y)
+        y = y + lineGap
+        AddLine(InfoFList, "JumpPower:", tostring(math.floor(hm.JumpPower)), y)
+        y = y + lineGap
+    end
+    local age = pl.AccountAge or 0
+    local years = math.floor(age/365)
+    local ageY = years*365
+    local months = math.floor((age-ageY)/30)
+    local ageRem = age - ageY - (months*30)
+    local ageStr = ""
+    if years > 0 then
+        ageStr = years.."a "..months.."m"
+    else
+        ageStr = months.."m "..ageRem.."d"
+    end
+    AddLine(InfoFList, "Conta:", ageStr, y, nil, Color3.fromRGB(180,140,255))
+    y = y + lineGap
+    local mem = "Nenhum"
+    local memCol = Color3.fromRGB(150,150,150)
+    pcall(function()
+        if pl.MembershipType == Enum.MembershipType.Premium then
+            mem = "Premium *"
+            memCol = Color3.fromRGB(255,215,0)
+        end
+    end)
+    AddLine(InfoFList, "Membro:", mem, y, nil, memCol)
+    y = y + lineGap
+    local totalH = y + 10
+    InfoFList.Size = UDim2.new(1,-16,0,totalH)
+    InfoFBody.Size = UDim2.new(1,0,0,totalH+42)
+    InfoFF.Size = UDim2.new(0,InfoPW,0,totalH+42)
+    PositionSidePanel(InfoFF)
+    InfoFF.Visible = true
+end
+
+local InfoFAddBtn = Instance.new("TextButton")
+InfoFAddBtn.Size = UDim2.new(1,-16,0,28)
+InfoFAddBtn.Position = UDim2.new(0,8,1,-36)
+InfoFAddBtn.BackgroundColor3 = Color3.fromRGB(20,130,20)
+InfoFAddBtn.BorderSizePixel = 0
+InfoFAddBtn.ZIndex = 5
+InfoFAddBtn.Parent = InfoFBody
+InfoFAddBtn.Text = "+ ADICIONAR AMIGO"
+InfoFAddBtn.TextColor3 = Color3.fromRGB(180,255,180)
+InfoFAddBtn.TextSize = 11
+InfoFAddBtn.Font = Enum.Font.GothamBold
+Instance.new("UICorner",InfoFAddBtn).CornerRadius = UDim.new(0,6)
+
+local InfoFCloseBtn = Instance.new("TextButton")
+InfoFCloseBtn.Size = UDim2.new(0,24,0,24)
+InfoFCloseBtn.Position = UDim2.new(1,-28,0,6)
+InfoFCloseBtn.BackgroundColor3 = Color3.fromRGB(80,20,20)
+InfoFCloseBtn.BorderSizePixel = 0
+InfoFCloseBtn.ZIndex = 6
+InfoFCloseBtn.Parent = InfoFBody
+InfoFCloseBtn.Text = "X"
+InfoFCloseBtn.TextColor3 = Color3.fromRGB(255,120,120)
+InfoFCloseBtn.TextSize = 12
+InfoFCloseBtn.Font = Enum.Font.GothamBold
+Instance.new("UICorner",InfoFCloseBtn).CornerRadius = UDim.new(0,5)
+
+InfoFCloseBtn.MouseButton1Click:Connect(function()
+    InfoFF.Visible = false
+    FriendInfoTarget = nil
+end)
+
+local InfoPCloseBtn = Instance.new("TextButton")
+InfoPCloseBtn.Size = UDim2.new(0,24,0,24)
+InfoPCloseBtn.Position = UDim2.new(1,-28,0,6)
+InfoPCloseBtn.BackgroundColor3 = Color3.fromRGB(40,20,60)
+InfoPCloseBtn.BorderSizePixel = 0
+InfoPCloseBtn.ZIndex = 6
+InfoPCloseBtn.Parent = InfoPBody
+InfoPCloseBtn.Text = "X"
+InfoPCloseBtn.TextColor3 = Color3.fromRGB(200,150,255)
+InfoPCloseBtn.TextSize = 12
+InfoPCloseBtn.Font = Enum.Font.GothamBold
+Instance.new("UICorner",InfoPCloseBtn).CornerRadius = UDim.new(0,5)
+
+InfoPCloseBtn.MouseButton1Click:Connect(function()
+    InfoPF.Visible = false
+end)
+
+-- SAVE/LOAD
+local SAVE_PATH = "velocity_v4_save.json"
+local SavedPos = nil
+
+local DesligarTudo = nil
+local FecharHub = nil
+
+local C_DEFAULTS = {
+    AimOn=false, AimSmooth=8, AimFOV=150, AimPart=1,
+    AimTeam=false, AimVis=false, ShowFOV=true, FOVThick=1,
+    ESPOn=false, ESPBox=true, ESPCorner=false, ESPName=true,
+    ESPDist=true, ESPHp=true, ESPSkel=false, ESPTrace=false,
+    ESPDot=false, ESPTeam=false, ESPMaxD=1000, ESPNSz=14,
+    SpeedOn=false, SpeedV=24, Sprint=false, SprintV=28,
+    NoClip=false, InfJump=false, HiJump=false, JumpPow=80,
+    LowGrav=false, GravV=40, FlyOn=false, FlySpd=60,
+    God=false, AutoResp=false, AntiRag=false,
+    NoRecl=false, InfAmmo=false, AutoRel=false,
+    Bright=false, BrightV=3, NoFog=false, NoSky=false,
+    Cross=false, CrossSz=10, CrossGap=4,
+    Coords=false, FPSOn=false, ThirdP=false, TPDist=15,
+    TimeOn=false, TimeV=14,
+    AntiAFK=false, Ping=false, HideName=false,
+    RGB=false, RGBSpd=3,
+    MenuC=1, ESPC=2, FOVC=1, SkelC=1, TraceC=4,
+}
+
+local function Notify(msg, col)
+    SubL.TextColor3 = col or Color3.fromRGB(80,255,80)
+    SubL.Text = msg
+    task.delay(2.5, function()
+        SubL.Text = "v4.0  |  INSERT p/ fechar"
+        SubL.TextColor3 = AC
+    end)
+end
+
+local function SaveConfig()
+    local ok = pcall(function()
+        local data = {config={}, savedPos=nil}
+        for k, v in pairs(C) do data.config[k] = v end
+        if SavedPos then
+            data.savedPos = {X=SavedPos.X, Y=SavedPos.Y, Z=SavedPos.Z}
+        end
+        writefile(SAVE_PATH, HttpService:JSONEncode(data))
+    end)
+    if ok then
+        Notify("[OK] Config salva!")
+    else
+        Notify("[!!] Erro ao salvar", Color3.fromRGB(255,80,80))
+    end
+end
+
+local function LoadConfig()
+    local ok = pcall(function()
+        if not isfile(SAVE_PATH) then
+            Notify("[!!] Nenhum save encontrado", Color3.fromRGB(255,200,50))
+            return
+        end
+        local raw = readfile(SAVE_PATH)
+        local data = HttpService:JSONDecode(raw)
+        if data.config then
+            for k, v in pairs(data.config) do
+                if C[k] ~= nil then C[k] = v end
+            end
+        end
+        if data.savedPos then
+            SavedPos = Vector3.new(data.savedPos.X, data.savedPos.Y, data.savedPos.Z)
+        end
+        Notify("[OK] Config carregada!")
+    end)
+    if not ok then
+        Notify("[!!] Erro ao carregar", Color3.fromRGB(255,80,80))
+    end
+end
+
+local function SavePosition()
+    local ch = LP.Character
+    local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        SavedPos = hrp.Position
+        Notify("[OK] Pos salva!")
+    else
+        Notify("[!!] Sem personagem", Color3.fromRGB(255,80,80))
+    end
+end
+
+local function LoadPosition()
+    if not SavedPos then
+        Notify("[!!] Salva uma posicao primeiro", Color3.fromRGB(255,200,50))
+        return
+    end
+    local ch = LP.Character
+    local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        hrp.CFrame = CFrame.new(SavedPos + Vector3.new(0,3,0))
+        Notify("[OK] Teleportado!")
+    else
+        Notify("[!!] Sem personagem", Color3.fromRGB(255,80,80))
+    end
+end
+
+local function ResetConfig()
+    for k, v in pairs(C_DEFAULTS) do C[k] = v end
+    SavedPos = nil
+    Notify("[OK] Config resetada!")
+end
+
+-- AMIGOS
+local FriendList = {}
+
+local function IsFriend(player)
+    return FriendList[player.Name] == true
+end
+
+local function AddFriend(player)
+    FriendList[player.Name] = true
+end
+
+local function BuildFriendsMenu()
+    local items = {{l="<< Voltar", t="b"}}
+    table.insert(items, {l="-- ADICIONAR --", t="info"})
+    for _, pl in ipairs(Players:GetPlayers()) do
+        if pl ~= LP and not IsFriend(pl) then
+            table.insert(items, {l="+ "..pl.Name, t="addf", pl=pl})
+        end
+    end
+    if next(FriendList) then
+        table.insert(items, {l="-- REMOVER --", t="info"})
+        for name, _ in pairs(FriendList) do
+            table.insert(items, {l="x "..name, t="remf", name=name})
+        end
+    end
+    return items
+end
+
+-- MENUS
+local Stack = {}
+local Sel = 1
+local Rows = {}
+
+local M = {
+    Main={
+        {l="Player",       t="s", s="Player"},
+        {l="Weapons",      t="s", s="Weapons"},
+        {l="Aimbot",       t="s", s="Aim"},
+        {l="ESP",          t="s", s="ESP"},
+        {l="Visual",       t="s", s="Visual"},
+        {l="Misc",         t="s", s="Misc"},
+        {l="Colors/RGB",   t="s", s="Colors"},
+        {l="Friends",      t="s", s="Friends"},
+        {l="Save / Load",  t="s", s="SaveLoad"},
+        {l="Fechar",       t="a", a="close"},
+    },
+    Player={
+        {l="<< Voltar",    t="b"},
+        {l="Speed Hack",   t="t", k="SpeedOn"},
+        {l="Speed Value",  t="n", k="SpeedV",   lo=16,  hi=250},
+        {l="Sprint",       t="t", k="Sprint"},
+        {l="Sprint Speed", t="n", k="SprintV",  lo=20,  hi=100},
+        {l="No Clip",      t="t", k="NoClip"},
+        {l="Inf. Jump",    t="t", k="InfJump"},
+        {l="High Jump",    t="t", k="HiJump"},
+        {l="Jump Power",   t="n", k="JumpPow",  lo=50,  hi=500},
+        {l="Low Gravity",  t="t", k="LowGrav"},
+        {l="Gravity",      t="n", k="GravV",    lo=5,   hi=196},
+        {l="Fly Hack",     t="t", k="FlyOn"},
+        {l="Fly Speed",    t="n", k="FlySpd",   lo=10,  hi=500},
+        {l="God Mode",     t="t", k="God"},
+        {l="Anti Ragdoll", t="t", k="AntiRag"},
+        {l="Auto Respawn", t="t", k="AutoResp"},
+    },
+    Weapons={
+        {l="<< Voltar",    t="b"},
+        {l="No Recoil",    t="t", k="NoRecl"},
+        {l="Inf. Ammo",    t="t", k="InfAmmo"},
+        {l="Auto Reload",  t="t", k="AutoRel"},
+    },
+    Aim={
+        {l="<< Voltar",      t="b"},
+        {l="Aimbot",         t="t", k="AimOn"},
+        {l="Show FOV",       t="t", k="ShowFOV"},
+        {l="FOV Radius",     t="n", k="AimFOV",    lo=10,  hi=700},
+        {l="FOV Thick",      t="n", k="FOVThick",   lo=1,   hi=5},
+        {l="Smoothing",      t="n", k="AimSmooth",  lo=1,   hi=50},
+        {l="Aim Key",        t="c", k="AimKey",     o={"Mouse2","Mouse1","E","R","Q"}},
+        {l="Team Check",     t="t", k="AimTeam"},
+        {l="Vis Check",      t="t", k="AimVis"},
+        {l="Prediction",     t="t", k="AimPred"},
+        {l="Pred. Forca",    t="n", k="AimPredV",   lo=1,   hi=20},
+        {l="Alvo",           t="c", k="AimPart",    o=AIMS},
+        {l="Silent Aim",     t="t", k="SilentOn"},
+        {l="Silent FOV",     t="n", k="SilentFOV",  lo=50,  hi=800},
+        {l="Silent Key",     t="a", a="silentkey"},
+    },
+    ESP={
+        {l="<< Voltar",    t="b"},
+        {l="ESP",          t="t", k="ESPOn"},
+        {l="Boxes",        t="t", k="ESPBox"},
+        {l="Corner Box",   t="t", k="ESPCorner"},
+        {l="Nomes",        t="t", k="ESPName"},
+        {l="Tam. Nome",    t="n", k="ESPNSz",    lo=8,   hi=24},
+        {l="Distancia",    t="t", k="ESPDist"},
+        {l="Vida",         t="t", k="ESPHp"},
+        {l="Esqueleto",    t="t", k="ESPSkel"},
+        {l="Tracers",      t="t", k="ESPTrace"},
+        {l="Head Dot",     t="t", k="ESPDot"},
+        {l="Team Check",   t="t", k="ESPTeam"},
+        {l="Dist. Max",    t="n", k="ESPMaxD",   lo=50,  hi=5000},
+    },
+    Visual={
+        {l="<< Voltar",    t="b"},
+        {l="Fullbright",   t="t", k="Bright"},
+        {l="Brilho",       t="n", k="BrightV",   lo=1,   hi=10},
+        {l="No Fog",       t="t", k="NoFog"},
+        {l="No Sky",       t="t", k="NoSky"},
+        {l="Crosshair",    t="t", k="Cross"},
+        {l="Cross Tam.",   t="n", k="CrossSz",   lo=4,   hi=30},
+        {l="Cross Gap",    t="n", k="CrossGap",  lo=0,   hi=20},
+        {l="Third Person", t="t", k="ThirdP"},
+        {l="3P Dist.",     t="n", k="TPDist",    lo=5,   hi=60},
+        {l="Coords",       t="t", k="Coords"},
+        {l="FPS",          t="t", k="FPSOn"},
+        {l="Hora do Dia",  t="t", k="TimeOn"},
+        {l="Hora",         t="n", k="TimeV",     lo=0,   hi=24},
+    },
+    Misc={
+        {l="<< Voltar",    t="b"},
+        {l="Anti AFK",     t="t", k="AntiAFK"},
+        {l="Ping",         t="t", k="Ping"},
+        {l="Esconder Nome",t="t", k="HideName"},
+    },
+    Colors={
+        {l="<< Voltar",    t="b"},
+        {l="Rainbow",      t="t", k="RGB"},
+        {l="RGB Speed",    t="n", k="RGBSpd",    lo=1,   hi=20},
+        {l="Cor Menu",     t="c", k="MenuC",     o=CNAMES},
+        {l="Cor ESP",      t="c", k="ESPC",      o=CNAMES},
+        {l="Cor FOV",      t="c", k="FOVC",      o=CNAMES},
+        {l="Cor Skel.",    t="c", k="SkelC",     o=CNAMES},
+        {l="Cor Tracer",   t="c", k="TraceC",    o=CNAMES},
+    },
+    SaveLoad={
+        {l="<< Voltar",          t="b"},
+        {l="-- CONFIGURACOES --",t="info"},
+        {l="Salvar Config",      t="a", a="save"},
+        {l="Carregar Config",    t="a", a="load"},
+        {l="Reset para Defaults",t="a", a="resetcfg"},
+        {l="-- POSICAO --",      t="info"},
+        {l="Salvar Posicao",     t="a", a="savepos"},
+        {l="Teleport p/ Posicao",t="a", a="loadpos"},
+    },
+}
+
+local TITLES = {
+    Player="PLAYER", Weapons="WEAPONS", Aim="AIMBOT",
+    ESP="ESP", Visual="VISUAL", Misc="MISC",
+    Colors="COLORS/RGB", Friends="FRIENDS", SaveLoad="SAVE / LOAD",
+}
+
+M.Friends = BuildFriendsMenu()
+
+local function CurMenu()
+    if #Stack==0 then return M.Main,"VELOCITY MENU" end
+    local k = Stack[#Stack]
+    if k=="Friends" then M.Friends=BuildFriendsMenu() end
+    return M[k], TITLES[k] or k
+end
+
+local function RefreshAccent()
+    local col = GC(C.MenuC,0)
+    AC = col
+    pcall(function()
+        HdBar.BackgroundColor3 = col
+        HdBarFx.BackgroundColor3 = col
+        FtBar.BackgroundColor3 = col
+        FtBarFx.BackgroundColor3 = col
+        Logo.BackgroundColor3 = col
+    end)
+end
+
+-- Controla visibilidade dos paineis
+local LastStack = ""
+local function UpdateSidePanels()
+    local topMenu = "Main"
+    if #Stack > 0 then topMenu = Stack[#Stack] end
+    local key = table.concat(Stack,",")
+    if key == LastStack then return end
+    LastStack = key
+    if topMenu == "Player" then
+        PositionSidePanel(InfoPF)
+        UpdateMyInfoPanel()
+        InfoPF.Visible = true
+        InfoFF.Visible = false
+    elseif topMenu == "Friends" then
+        InfoPF.Visible = false
+        if not FriendInfoTarget then InfoFF.Visible = false end
+    else
+        InfoPF.Visible = false
+        InfoFF.Visible = false
+        FriendInfoTarget = nil
+    end
+end
+
+-- SILENT AIM - GUI popup de keybind (criado apos SG existir)
+local function BuildSilentPopup()
+    local pop = Instance.new("Frame")
+    pop.Size = UDim2.new(0,280,0,130)
+    pop.Position = UDim2.new(0.5,-140,0.5,-65)
+    pop.BackgroundColor3 = Color3.fromRGB(10,10,16)
+    pop.BorderSizePixel = 0
+    pop.ZIndex = 50
+    pop.Visible = false
+    pop.Parent = SG
+    Instance.new("UICorner",pop).CornerRadius = UDim.new(0,10)
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(1,0,0,4)
+    bar.BackgroundColor3 = Color3.fromRGB(255,165,0)
+    bar.BorderSizePixel = 0
+    bar.ZIndex = 51
+    bar.Parent = pop
+    Instance.new("UICorner",bar).CornerRadius = UDim.new(0,4)
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1,0,0,32)
+    title.Position = UDim2.new(0,0,0,6)
+    title.BackgroundTransparency = 1
+    title.Text = "SILENT AIM - KEYBIND"
+    title.TextColor3 = Color3.fromRGB(255,165,0)
+    title.TextSize = 13
+    title.Font = Enum.Font.GothamBlack
+    title.ZIndex = 51
+    title.Parent = pop
+    local sub = Instance.new("TextLabel")
+    sub.Size = UDim2.new(1,-20,0,22)
+    sub.Position = UDim2.new(0,10,0,40)
+    sub.BackgroundTransparency = 1
+    sub.Text = "Pressiona a tecla que queres usar:"
+    sub.TextColor3 = Color3.fromRGB(180,180,180)
+    sub.TextSize = 12
+    sub.Font = Enum.Font.Gotham
+    sub.ZIndex = 51
+    sub.Parent = pop
+    local cur = Instance.new("TextLabel")
+    cur.Size = UDim2.new(1,-20,0,18)
+    cur.Position = UDim2.new(0,10,0,64)
+    cur.BackgroundTransparency = 1
+    cur.Text = "Atual: "..SilentKeyName
+    cur.TextColor3 = Color3.fromRGB(255,200,80)
+    cur.TextSize = 11
+    cur.Font = Enum.Font.GothamBold
+    cur.ZIndex = 51
+    cur.Parent = pop
+    SKPopupCur = cur
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0,90,0,26)
+    btn.Position = UDim2.new(0.5,-45,1,-34)
+    btn.BackgroundColor3 = Color3.fromRGB(80,20,20)
+    btn.BorderSizePixel = 0
+    btn.ZIndex = 51
+    btn.Text = "CANCELAR"
+    btn.TextColor3 = Color3.fromRGB(255,120,120)
+    btn.TextSize = 11
+    btn.Font = Enum.Font.GothamBold
+    btn.Parent = pop
+    Instance.new("UICorner",btn).CornerRadius = UDim.new(0,6)
+    btn.MouseButton1Click:Connect(function()
+        SilentWaiting = false
+        pop.Visible = false
+    end)
+    return pop
+end
+
+SKPopup = BuildSilentPopup()
+
+local function OpenSilentKeyBind()
+    if SKPopupCur then SKPopupCur.Text = "Atual: "..SilentKeyName end
+    SKPopup.Visible = true
+    SilentWaiting = true
+    SilentOpenTime = tick()  -- guarda quando abriu
+end
+
+-- Encontra characters de players (incluindo nil instances como neste jogo)
+local function GetPlayerCharacters()
+    local chars = {}
+    -- metodo 1: Players normal
+    for _,pl in ipairs(Players:GetPlayers()) do
+        if pl ~= LP and not IsFriend(pl) then
+            if not (C.AimTeam and pl.Team == LP.Team) then
+                local pc = pl.Character
+                if pc then
+                    local hum = pc:FindFirstChildOfClass("Humanoid")
+                    if hum and hum.Health > 0 then
+                        table.insert(chars, pc)
+                    end
+                end
+            end
+        end
+    end
+    -- metodo 2: getnilinstances (characters em nil - como neste jogo)
+    local ok, nils = pcall(getnilinstances)
+    if ok and nils then
+        local myName = LP.Name
+        for _,v in ipairs(nils) do
+            if v.ClassName == "Model" and v.Name ~= myName then
+                local hum = v:FindFirstChildOfClass("Humanoid")
+                local head = v:FindFirstChild("Head")
+                if hum and hum.Health > 0 and head then
+                    -- verificar se nao ja foi adicionado
+                    local found = false
+                    for _,c in ipairs(chars) do
+                        if c == v then found = true break end
+                    end
+                    if not found then
+                        table.insert(chars, v)
+                    end
+                end
+            end
+        end
+    end
+    return chars
+end
+
+-- Encontra o melhor target (Head) dentro do FOV do Silent
+local function GetSilentTarget()
+    local best = nil
+    local bestHum = nil
+    local bestDist = math.huge
+    local vp = Camera.ViewportSize
+    local cx = vp.X / 2
+    local cy = vp.Y / 2
+    local fov = C.SilentFOV or 300
+
+    local chars = GetPlayerCharacters()
+    for _,pc in ipairs(chars) do
+        local head = pc:FindFirstChild("Head")
+        local hum  = pc:FindFirstChildOfClass("Humanoid")
+        if head and hum and hum.Health > 0 then
+            local sp, depth, onScreen = W2S(head.Position)
+            if onScreen and depth > 0 then
+                local dx = sp.X - cx
+                local dy = sp.Y - cy
+                local d = math.sqrt(dx*dx + dy*dy)
+                if d < fov and d < bestDist then
+                    bestDist = d
+                    best = head
+                    bestHum = hum
+                end
+            end
+        end
+    end
+    return best, bestHum
+end
+
+-- REBUILD
+local Rebuild
+Rebuild = function()
+    for _,r in ipairs(Rows) do
+        pcall(function() r:Destroy() end)
+    end
+    Rows = {}
+
+    local menu, title = CurMenu()
+    TitleL.Text = title
+    RefreshAccent()
+
+    local n = #menu
+    if Sel > n then Sel = n end
+    if Sel < 1 then Sel = 1 end
+
+    for i=1,n do
+        local item = menu[i]
+        local isSel = (i==Sel)
+        local col = AC
+
+        local Row = Instance.new("Frame")
+        Row.Size = UDim2.new(1,0,0,IH)
+        Row.Position = UDim2.new(0,0,0,(i-1)*IH)
+        Row.BorderSizePixel = 0
+        Row.ZIndex = 4
+        Row.Parent = IC
+
+        if isSel then
+            Row.BackgroundColor3 = col
+        elseif math.floor(i/2)*2 == i then
+            Row.BackgroundColor3 = Color3.fromRGB(16,16,22)
+        else
+            Row.BackgroundColor3 = Color3.fromRGB(11,11,16)
+        end
+
+        local Dv = Instance.new("Frame")
+        Dv.Size = UDim2.new(1,0,0,1)
+        Dv.Position = UDim2.new(0,0,1,-1)
+        Dv.BackgroundColor3 = Color3.fromRGB(28,28,38)
+        Dv.BorderSizePixel = 0
+        Dv.ZIndex = 3
+        Dv.Parent = Row
+
+        local SB = Instance.new("Frame")
+        SB.Size = UDim2.new(0,3,1,0)
+        SB.BackgroundColor3 = col
+        SB.BorderSizePixel = 0
+        SB.ZIndex = 3
+        SB.Visible = isSel
+        SB.Parent = Row
+
+        local arTxt = ""
+        if isSel then arTxt = ">" end
+        local Ar = Instance.new("TextLabel")
+        Ar.Size = UDim2.new(0,14,1,0)
+        Ar.Position = UDim2.new(0,5,0,0)
+        Ar.BackgroundTransparency = 1
+        Ar.Text = arTxt
+        Ar.TextColor3 = Color3.fromRGB(10,10,10)
+        Ar.TextSize = 10
+        Ar.Font = Enum.Font.GothamBold
+        Ar.ZIndex = 3
+        Ar.Parent = Row
+
+        local lbFont = Enum.Font.Gotham
+        if item.t=="b" then lbFont = Enum.Font.GothamBold end
+        local lbCol = Color3.fromRGB(210,210,210)
+        if isSel then lbCol = Color3.fromRGB(8,8,8) end
+        local Lb = Instance.new("TextLabel")
+        Lb.Size = UDim2.new(0.55,0,1,0)
+        Lb.Position = UDim2.new(0,22,0,0)
+        Lb.BackgroundTransparency = 1
+        Lb.TextXAlignment = Enum.TextXAlignment.Left
+        Lb.Font = lbFont
+        Lb.TextSize = 13
+        Lb.Text = item.l
+        Lb.ZIndex = 3
+        Lb.Parent = Row
+        Lb.TextColor3 = lbCol
+
+        if item.t=="t" and item.k then
+            local on = C[item.k]
+            local plBg = Color3.fromRGB(60,20,20)
+            if on then plBg = Color3.fromRGB(30,160,30) end
+            local Pl = Instance.new("Frame")
+            Pl.Size = UDim2.new(0,42,0,20)
+            Pl.Position = UDim2.new(1,-50,0.5,-10)
+            Pl.BackgroundColor3 = plBg
+            Pl.BorderSizePixel = 0
+            Pl.ZIndex = 4
+            Pl.Parent = Row
+            Instance.new("UICorner",Pl).CornerRadius = UDim.new(1,0)
+            local ptTxt = "OFF"
+            local ptCol = Color3.fromRGB(255,100,100)
+            if on then
+                ptTxt = "ON"
+                ptCol = Color3.fromRGB(150,255,150)
+            end
+            local Pt = Instance.new("TextLabel")
+            Pt.Size = UDim2.new(1,0,1,0)
+            Pt.BackgroundTransparency = 1
+            Pt.Text = ptTxt
+            Pt.TextColor3 = ptCol
+            Pt.TextSize = 10
+            Pt.Font = Enum.Font.GothamBold
+            Pt.ZIndex = 5
+            Pt.Parent = Pl
+
+        elseif item.t=="n" and item.k then
+            local v = C[item.k]
+            local pct = (v-item.lo)/math.max(item.hi-item.lo,1)
+            local TW = 88
+            local Tk = Instance.new("Frame")
+            Tk.Size = UDim2.new(0,TW,0,6)
+            Tk.Position = UDim2.new(1,-(TW+8),0.5,-3)
+            Tk.BackgroundColor3 = Color3.fromRGB(35,35,50)
+            Tk.BorderSizePixel = 0
+            Tk.ZIndex = 4
+            Tk.Parent = Row
+            Instance.new("UICorner",Tk).CornerRadius = UDim.new(1,0)
+            local flCol = AC
+            if isSel then flCol = Color3.fromRGB(10,10,10) end
+            local Fl = Instance.new("Frame")
+            Fl.Size = UDim2.new(math.clamp(pct,0,1),0,1,0)
+            Fl.BackgroundColor3 = flCol
+            Fl.BorderSizePixel = 0
+            Fl.ZIndex = 5
+            Fl.Parent = Tk
+            Instance.new("UICorner",Fl).CornerRadius = UDim.new(1,0)
+            local vtCol = Color3.fromRGB(200,200,200)
+            if isSel then vtCol = Color3.fromRGB(10,10,10) end
+            local Vt = Instance.new("TextLabel")
+            Vt.Size = UDim2.new(0,TW,0,IH)
+            Vt.Position = UDim2.new(1,-(TW+8),0,-10)
+            Vt.BackgroundTransparency = 1
+            Vt.Text = tostring(v)
+            Vt.TextColor3 = vtCol
+            Vt.TextSize = 10
+            Vt.Font = Enum.Font.GothamBold
+            Vt.TextXAlignment = Enum.TextXAlignment.Right
+            Vt.ZIndex = 6
+            Vt.Parent = Row
+
+        elseif item.t=="c" and item.k then
+            local idx = C[item.k]
+            local disp = tostring(idx)
+            if type(idx)=="number" and item.o[idx] then disp = item.o[idx] end
+            local cvCol = Color3.fromRGB(255,200,60)
+            if isSel then cvCol = Color3.fromRGB(10,10,10) end
+            local Cv = Instance.new("TextLabel")
+            Cv.Size = UDim2.new(0,120,1,0)
+            Cv.Position = UDim2.new(1,-126,0,0)
+            Cv.BackgroundTransparency = 1
+            Cv.Text = "< "..disp.." >"
+            Cv.TextColor3 = cvCol
+            Cv.TextSize = 11
+            Cv.Font = Enum.Font.GothamBold
+            Cv.TextXAlignment = Enum.TextXAlignment.Right
+            Cv.ZIndex = 4
+            Cv.Parent = Row
+
+        elseif item.t=="s" then
+            local fwdCol = Color3.fromRGB(120,120,120)
+            if isSel then fwdCol = Color3.fromRGB(10,10,10) end
+            local Fwd = Instance.new("TextLabel")
+            Fwd.Size = UDim2.new(0,16,1,0)
+            Fwd.Position = UDim2.new(1,-20,0,0)
+            Fwd.BackgroundTransparency = 1
+            Fwd.Text = ">"
+            Fwd.TextColor3 = fwdCol
+            Fwd.TextSize = 11
+            Fwd.Font = Enum.Font.GothamBold
+            Fwd.ZIndex = 4
+            Fwd.Parent = Row
+
+        elseif item.t=="info" then
+            Lb.TextColor3 = Color3.fromRGB(80,80,80)
+            Lb.Font = Enum.Font.GothamBold
+            Lb.TextSize = 10
+
+        elseif item.t=="a" then
+            -- Label especial para silentkey mostra a tecla atual
+            if item.a=="silentkey" then
+                local keyLblCol = Color3.fromRGB(255,165,0)
+                if isSel then keyLblCol = Color3.fromRGB(10,10,10) end
+                local KLbl = Instance.new("TextLabel")
+                KLbl.Size = UDim2.new(0,100,1,0)
+                KLbl.Position = UDim2.new(1,-106,0,0)
+                KLbl.BackgroundTransparency = 1
+                KLbl.Text = "["..SilentKeyName.."]"
+                KLbl.TextColor3 = keyLblCol
+                KLbl.TextSize = 11
+                KLbl.Font = Enum.Font.GothamBold
+                KLbl.TextXAlignment = Enum.TextXAlignment.Right
+                KLbl.ZIndex = 4
+                KLbl.Parent = Row
+            end
+            local actCol = Color3.fromRGB(80,200,120)
+            if isSel then actCol = Color3.fromRGB(10,10,10) end
+            if item.a=="close" or item.a=="resetcfg" then
+                if not isSel then actCol = Color3.fromRGB(255,80,80) end
+            end
+            if item.a=="silentkey" then
+                if not isSel then actCol = Color3.fromRGB(255,165,0) end
+            end
+            local Act = Instance.new("TextLabel")
+            Act.Size = UDim2.new(0,16,1,0)
+            Act.Position = UDim2.new(1,-20,0,0)
+            Act.BackgroundTransparency = 1
+            Act.Text = ">"
+            Act.TextColor3 = actCol
+            Act.TextSize = 10
+            Act.Font = Enum.Font.GothamBold
+            Act.ZIndex = 4
+            Act.Parent = Row
+
+        elseif item.t=="addf" then
+            local badge = Instance.new("TextLabel")
+            badge.Size = UDim2.new(0,60,0,20)
+            badge.Position = UDim2.new(1,-68,0.5,-10)
+            badge.BackgroundColor3 = Color3.fromRGB(20,120,20)
+            badge.BorderSizePixel = 0
+            badge.ZIndex = 4
+            badge.Parent = Row
+            Instance.new("UICorner",badge).CornerRadius = UDim.new(1,0)
+            local bt = Instance.new("TextLabel")
+            bt.Size = UDim2.new(1,0,1,0)
+            bt.BackgroundTransparency = 1
+            bt.Text = "ADICIONAR"
+            bt.TextColor3 = Color3.fromRGB(180,255,180)
+            bt.TextSize = 9
+            bt.Font = Enum.Font.GothamBold
+            bt.ZIndex = 5
+            bt.Parent = badge
+            local lbC2 = Color3.fromRGB(100,255,100)
+            if isSel then lbC2 = Color3.fromRGB(8,8,8) end
+            Lb.TextColor3 = lbC2
+
+        elseif item.t=="remf" then
+            local badge = Instance.new("TextLabel")
+            badge.Size = UDim2.new(0,60,0,20)
+            badge.Position = UDim2.new(1,-68,0.5,-10)
+            badge.BackgroundColor3 = Color3.fromRGB(120,20,20)
+            badge.BorderSizePixel = 0
+            badge.ZIndex = 4
+            badge.Parent = Row
+            Instance.new("UICorner",badge).CornerRadius = UDim.new(1,0)
+            local bt = Instance.new("TextLabel")
+            bt.Size = UDim2.new(1,0,1,0)
+            bt.BackgroundTransparency = 1
+            bt.Text = "REMOVER"
+            bt.TextColor3 = Color3.fromRGB(255,150,150)
+            bt.TextSize = 9
+            bt.Font = Enum.Font.GothamBold
+            bt.ZIndex = 5
+            bt.Parent = badge
+            local lbC3 = Color3.fromRGB(255,100,100)
+            if isSel then lbC3 = Color3.fromRGB(8,8,8) end
+            Lb.TextColor3 = lbC3
+        end
+
+        local Btn = Instance.new("TextButton")
+        Btn.Size = UDim2.new(1,0,1,0)
+        Btn.BackgroundTransparency = 1
+        Btn.Text = ""
+        Btn.ZIndex = 10
+        Btn.Parent = Row
+
+        local ci = i
+
+        Btn.MouseButton1Click:Connect(function()
+            Sel = ci
+            local m = CurMenu()
+            local it = m[Sel]
+            if not it then Rebuild() return end
+            if it.t=="s" then
+                table.insert(Stack, it.s)
+                Sel = 1
+                Rebuild()
+            elseif it.t=="b" then
+                table.remove(Stack)
+                Sel = 1
+                Rebuild()
+            elseif it.t=="t" and it.k then
+                C[it.k] = not C[it.k]
+                Rebuild()
+            elseif it.t=="a" then
+                if it.a=="close" then
+                    FecharHub()
+                    return
+                elseif it.a=="silentkey" then
+                    OpenSilentKeyBind()
+                elseif it.a=="save" then
+                    SaveConfig()
+                elseif it.a=="load" then
+                    LoadConfig()
+                    Rebuild()
+                elseif it.a=="savepos" then
+                    SavePosition()
+                elseif it.a=="loadpos" then
+                    LoadPosition()
+                elseif it.a=="resetcfg" then
+                    ResetConfig()
+                    Rebuild()
+                end
+            elseif it.t=="addf" and it.pl then
+                UpdateFriendInfoPanel(it.pl)
+                PositionSidePanel(InfoFF)
+            elseif it.t=="remf" and it.name then
+                FriendList[it.name] = nil
+                InfoFF.Visible = false
+                FriendInfoTarget = nil
+                Rebuild()
+            elseif it.t=="info" then
+                -- nada
+            else
+                Rebuild()
+            end
+        end)
+
+        Btn.MouseWheelForward:Connect(function()
+            Sel = ci
+            local it = CurMenu()[ci]
+            if not it then return end
+            if it.t=="n" and it.k then
+                C[it.k] = math.clamp(C[it.k]+1, it.lo, it.hi)
+                Rebuild()
+            elseif it.t=="c" and it.k then
+                local v = C[it.k]
+                local nn = #it.o
+                if v < nn then
+                    C[it.k] = v + 1
+                else
+                    C[it.k] = 1
+                end
+                Rebuild()
+            end
+        end)
+
+        Btn.MouseWheelBackward:Connect(function()
+            Sel = ci
+            local it = CurMenu()[ci]
+            if not it then return end
+            if it.t=="n" and it.k then
+                C[it.k] = math.clamp(C[it.k]-1, it.lo, it.hi)
+                Rebuild()
+            elseif it.t=="c" and it.k then
+                local v = C[it.k]
+                local nn = #it.o
+                if v > 1 then
+                    C[it.k] = v - 1
+                else
+                    C[it.k] = nn
+                end
+                Rebuild()
+            end
+        end)
+
+        Rows[i] = Row
+    end
+
+    local th = n*IH
+    IC.Size = UDim2.new(1,0,0,th)
+    Ft.Position = UDim2.new(0,0,0,HH+th)
+    MF.Size = UDim2.new(0,MW,0,HH+th+FH)
+    UpdateSidePanels()
+end
+
+-- INPUT TECLADO
+local function ExecSel()
+    local m = CurMenu()
+    local it = m[Sel]
+    if not it then return end
+    if it.t=="s" then
+        table.insert(Stack, it.s)
+        Sel = 1
+        Rebuild()
+    elseif it.t=="b" then
+        table.remove(Stack)
+        Sel = 1
+        Rebuild()
+    elseif it.t=="t" and it.k then
+        C[it.k] = not C[it.k]
+        Rebuild()
+    elseif it.t=="a" then
+        if it.a=="close" then
+            FecharHub()
+            return
+        elseif it.a=="silentkey" then
+            OpenSilentKeyBind()
+        elseif it.a=="save" then
+            SaveConfig()
+        elseif it.a=="load" then
+            LoadConfig()
+            Rebuild()
+        elseif it.a=="savepos" then
+            SavePosition()
+        elseif it.a=="loadpos" then
+            LoadPosition()
+        elseif it.a=="resetcfg" then
+            ResetConfig()
+            Rebuild()
+        end
+    end
+end
+
+UserInputService.InputBegan:Connect(function(inp, gp)
+    -- Captura de tecla para rebind do Silent Aim
+    if SilentWaiting and (tick() - SilentOpenTime) > 0.15 then
+        local bound = false
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+            SilentKey = Enum.UserInputType.MouseButton1
+            SilentKeyName = "Mouse1"
+            bound = true
+        elseif inp.UserInputType == Enum.UserInputType.MouseButton2 then
+            SilentKey = Enum.UserInputType.MouseButton2
+            SilentKeyName = "Mouse2"
+            bound = true
+        elseif inp.KeyCode ~= Enum.KeyCode.Unknown then
+            local blocked = {
+                [Enum.KeyCode.Insert]=true,
+                [Enum.KeyCode.U]=true,
+                [Enum.KeyCode.J]=true,
+                [Enum.KeyCode.K]=true,
+                [Enum.KeyCode.H]=true,
+            }
+            if not blocked[inp.KeyCode] then
+                SilentKey = inp.KeyCode
+                -- Extrair nome sem gsub (evita % que o Velocity rejeita)
+                local kname = tostring(inp.KeyCode)
+                local found = false
+                local knameMap = {
+                    ["Enum.KeyCode.E"]="E",["Enum.KeyCode.R"]="R",
+                    ["Enum.KeyCode.F"]="F",["Enum.KeyCode.G"]="G",
+                    ["Enum.KeyCode.X"]="X",["Enum.KeyCode.Z"]="Z",
+                    ["Enum.KeyCode.C"]="C",["Enum.KeyCode.V"]="V",
+                    ["Enum.KeyCode.Q"]="Q",["Enum.KeyCode.T"]="T",
+                    ["Enum.KeyCode.Y"]="Y",["Enum.KeyCode.B"]="B",
+                    ["Enum.KeyCode.N"]="N",["Enum.KeyCode.M"]="M",
+                    ["Enum.KeyCode.LeftShift"]="Shift",
+                    ["Enum.KeyCode.RightShift"]="RShift",
+                    ["Enum.KeyCode.LeftControl"]="Ctrl",
+                    ["Enum.KeyCode.LeftAlt"]="Alt",
+                    ["Enum.KeyCode.CapsLock"]="Caps",
+                    ["Enum.KeyCode.Tab"]="Tab",
+                    ["Enum.KeyCode.One"]="1",["Enum.KeyCode.Two"]="2",
+                    ["Enum.KeyCode.Three"]="3",["Enum.KeyCode.Four"]="4",
+                    ["Enum.KeyCode.Five"]="5",
+                }
+                if knameMap[kname] then
+                    SilentKeyName = knameMap[kname]
+                else
+                    SilentKeyName = kname
+                end
+                bound = true
+            end
+        end
+        if bound then
+            SilentWaiting = false
+            SKPopup.Visible = false
+            if SKPopupCur then SKPopupCur.Text = "Atual: "..SilentKeyName end
+            Notify("[OK] Silent Key: "..SilentKeyName, Color3.fromRGB(255,165,0))
+            Rebuild()
+        end
+        return
+    end
+
+    if gp then return end
+    if inp.KeyCode==Enum.KeyCode.Insert then
+        MF.Visible = not MF.Visible
+        return
+    end
+    if not MF.Visible then return end
+    local m = CurMenu()
+    local n = #m
+    if inp.KeyCode==Enum.KeyCode.U then
+        repeat
+            Sel = Sel - 1
+            if Sel < 1 then Sel = n end
+        until not m[Sel] or m[Sel].t~="info" or Sel==1
+        Rebuild()
+    elseif inp.KeyCode==Enum.KeyCode.J then
+        repeat
+            Sel = Sel + 1
+            if Sel > n then Sel = 1 end
+        until not m[Sel] or m[Sel].t~="info" or Sel==n
+        Rebuild()
+    elseif inp.KeyCode==Enum.KeyCode.K then
+        local it = m[Sel]
+        if not it then return end
+        if it.t=="n" and it.k then
+            C[it.k] = math.clamp(C[it.k]+1, it.lo, it.hi)
+            Rebuild()
+        elseif it.t=="c" and it.k then
+            local v = C[it.k]
+            local nn = #it.o
+            if v < nn then
+                C[it.k] = v + 1
+            else
+                C[it.k] = 1
+            end
+            Rebuild()
+        else
+            ExecSel()
+        end
+    elseif inp.KeyCode==Enum.KeyCode.H then
+        local it = m[Sel]
+        if not it then return end
+        if it.t=="n" and it.k then
+            C[it.k] = math.clamp(C[it.k]-1, it.lo, it.hi)
+            Rebuild()
+        elseif it.t=="c" and it.k then
+            local v = C[it.k]
+            local nn = #it.o
+            if v > 1 then
+                C[it.k] = v - 1
+            else
+                C[it.k] = nn
+            end
+            Rebuild()
+        elseif #Stack > 0 then
+            table.remove(Stack)
+            Sel = 1
+            Rebuild()
+        end
+    end
+end)
+
+-- ESP DRAWINGS
+local ESPD = {}
+
+local SK15 = {
+    {"Head","UpperTorso"},{"UpperTorso","LowerTorso"},
+    {"LowerTorso","LeftUpperLeg"},{"LowerTorso","RightUpperLeg"},
+    {"LeftUpperLeg","LeftLowerLeg"},{"RightUpperLeg","RightLowerLeg"},
+    {"LeftLowerLeg","LeftFoot"},{"RightLowerLeg","RightFoot"},
+    {"UpperTorso","LeftUpperArm"},{"UpperTorso","RightUpperArm"},
+    {"LeftUpperArm","LeftLowerArm"},{"RightUpperArm","RightLowerArm"},
+    {"LeftLowerArm","LeftHand"},{"RightLowerArm","RightHand"},
+}
+local SK6 = {
+    {"Head","Torso"},
+    {"Torso","Left Arm"},{"Torso","Right Arm"},
+    {"Torso","Left Leg"},{"Torso","Right Leg"},
+}
+local SKMAX = 14
+
+local function SkelOf(ch)
+    if ch:FindFirstChild("UpperTorso") then return SK15 end
+    return SK6
+end
+
+local function NewESP(pl)
+    if ESPD[pl] then return ESPD[pl] end
+    local sk = {}
+    for i=1,SKMAX do
+        sk[i] = Drawing.new("Line")
+        sk[i].Thickness = 1.2
+        sk[i].Visible = false
+    end
+    local cn = {}
+    for i=1,8 do
+        cn[i] = Drawing.new("Line")
+        cn[i].Thickness = 1.5
+        cn[i].Visible = false
+    end
+    local e = {
+        Bx=Drawing.new("Square"), Nm=Drawing.new("Text"),
+        Ds=Drawing.new("Text"),   Hb=Drawing.new("Square"),
+        Hf=Drawing.new("Square"), Tr=Drawing.new("Line"),
+        Dt=Drawing.new("Circle"), Sk=sk, Cn=cn,
+        FL=Drawing.new("Text"),
+    }
+    e.Bx.Thickness = 1.5
+    e.Bx.Filled = false
+    e.Hb.Filled = true
+    e.Hb.Color = Color3.fromRGB(0,0,0)
+    e.Hf.Filled = true
+    e.Dt.Filled = true
+    e.Dt.NumSides = 16
+    e.Dt.Radius = 4
+    e.Bx.Visible = false
+    e.Nm.Visible = false
+    e.Ds.Visible = false
+    e.Hb.Visible = false
+    e.Hf.Visible = false
+    e.Tr.Visible = false
+    e.Dt.Visible = false
+    e.FL.Visible = false
+    e.FL.Outline = true
+    e.FL.Center = true
+    e.FL.Font = Drawing.Fonts.UI
+    ESPD[pl] = e
+    return e
+end
+
+local function HideESP(pl)
+    local e = ESPD[pl]
+    if not e then return end
+    e.Bx.Visible = false
+    e.Nm.Visible = false
+    e.Ds.Visible = false
+    e.Hb.Visible = false
+    e.Hf.Visible = false
+    e.Tr.Visible = false
+    e.Dt.Visible = false
+    e.FL.Visible = false
+    for _,l in ipairs(e.Sk) do l.Visible = false end
+    for _,l in ipairs(e.Cn) do l.Visible = false end
+end
+
+local function KillESP(pl)
+    if not ESPD[pl] then return end
+    local e = ESPD[pl]
+    pcall(function()
+        e.Bx:Remove()
+        e.Nm:Remove()
+        e.Ds:Remove()
+        e.Hb:Remove()
+        e.Hf:Remove()
+        e.Tr:Remove()
+        e.Dt:Remove()
+        e.FL:Remove()
+        for _,l in ipairs(e.Sk) do l:Remove() end
+        for _,l in ipairs(e.Cn) do l:Remove() end
+    end)
+    ESPD[pl] = nil
+end
+
+Players.PlayerRemoving:Connect(KillESP)
+
+local function W2S(p)
+    local v = Camera:WorldToViewportPoint(p)
+    return Vector2.new(v.X,v.Y), v.Z, v.Z>0
+end
+
+
+
+-- FLY
+local FlyA = false
+local FBV = nil
+local FBAV = nil
+
+local function FlyStart()
+    local ch = LP.Character
+    if not ch then return end
+    local hrp = ch:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    FlyA = true
+    FBV = Instance.new("BodyVelocity")
+    FBV.Velocity = Vector3.zero
+    FBV.MaxForce = Vector3.new(1e9,1e9,1e9)
+    FBV.Parent = hrp
+    FBAV = Instance.new("BodyAngularVelocity")
+    FBAV.AngularVelocity = Vector3.zero
+    FBAV.MaxTorque = Vector3.new(1e9,1e9,1e9)
+    FBAV.Parent = hrp
+end
+
+local function FlyStop()
+    FlyA = false
+    if FBV then FBV:Destroy(); FBV = nil end
+    if FBAV then FBAV:Destroy(); FBAV = nil end
+end
+
+local FOVCirc = Drawing.new("Circle")
+FOVCirc.Filled = false
+FOVCirc.NumSides = 128
+FOVCirc.Visible = false
+
+local SilentCirc = Drawing.new("Circle")
+SilentCirc.Filled = false
+SilentCirc.NumSides = 128
+SilentCirc.Visible = false
+
+local oAmb = Lighting.Ambient
+local oBri = Lighting.Brightness
+local oFE = Lighting.FogEnd
+local oFS = Lighting.FogStart
+local prevSky = false
+
+-- FECHAR HUB
+DesligarTudo = function()
+    for k, v in pairs(C) do
+        if type(v)=="boolean" then C[k] = false end
+    end
+    pcall(FlyStop)
+    pcall(function()
+        if Camera.CameraType==Enum.CameraType.Scriptable then
+            Camera.CameraType = Enum.CameraType.Custom
+        end
+    end)
+    pcall(function() workspace.Gravity = 196.2 end)
+    pcall(function()
+        Lighting.Ambient = oAmb
+        Lighting.Brightness = oBri
+        Lighting.FogEnd = oFE
+        Lighting.FogStart = oFS
+        Lighting.ClockTime = 14
+    end)
+    pcall(function()
+        for _, v in ipairs(game.ReplicatedStorage:GetChildren()) do
+            if v:IsA("Sky") or v:IsA("Atmosphere") then
+                v.Parent = Lighting
+            end
+        end
+    end)
+    pcall(function()
+        local ch = LP.Character
+        local hm = ch and ch:FindFirstChildOfClass("Humanoid")
+        if hm then
+            hm.WalkSpeed = 16
+            hm.JumpPower = 50
+        end
+    end)
+    pcall(function()
+        local ch = LP.Character
+        if ch then
+            for _, p in ipairs(ch:GetDescendants()) do
+                if p:IsA("BasePart") then p.CanCollide = true end
+            end
+        end
+    end)
+    for _, l in ipairs(CH) do pcall(function() l.Visible = false end) end
+    pcall(function() FOVCirc.Visible = false end)
+    pcall(function() SilentCirc.Visible = false end)
+    pcall(function() InfoPF.Visible = false end)
+    pcall(function() InfoFF.Visible = false end)
+    for pl, _ in pairs(ESPD) do pcall(function() KillESP(pl) end) end
+    pcall(function() HudF.Visible = false end)
+    pcall(function() FpsL.Visible = false end)
+end
+
+FecharHub = function()
+    DesligarTudo()
+    task.wait(0.05)
+    pcall(function() SG:Destroy() end)
+    print("[Velocity v4] Hub fechado.")
+end
+
+-- Botao adicionar amigo (precisa de FecharHub definido antes)
+InfoFAddBtn.MouseButton1Click:Connect(function()
+    if FriendInfoTarget then
+        AddFriend(FriendInfoTarget)
+        InfoFF.Visible = false
+        FriendInfoTarget = nil
+        Rebuild()
+    end
+end)
+
+-- RENDER LOOP
+
+local fpsH = {}
+local afkT = 0
+local infoTick = 0
+
+RunService.RenderStepped:Connect(function(dt)
+    -- Manter menu dentro do ecra
+    if MF.Visible then
+        local vp = Camera.ViewportSize
+        local ap = MF.AbsolutePosition
+        local as = MF.AbsoluteSize
+        local nx = ap.X
+        local ny = ap.Y
+        if nx < 0 then nx = 0 end
+        if ny < 0 then ny = 0 end
+        if nx + as.X > vp.X then nx = vp.X - as.X end
+        if ny + as.Y > vp.Y then ny = vp.Y - as.Y end
+        if nx ~= ap.X or ny ~= ap.Y then
+            MF.Position = UDim2.new(0, nx, 0, ny)
+        end
+    end
+
+    infoTick = infoTick + dt
+    if infoTick >= 0.2 then
+        infoTick = 0
+        if InfoPF.Visible then
+            pcall(UpdateMyInfoPanel)
+            InfoPBar.BackgroundColor3 = AC
+            InfoPBarFx.BackgroundColor3 = AC
+        end
+        if InfoFF.Visible and FriendInfoTarget then
+            pcall(function() UpdateFriendInfoPanel(FriendInfoTarget) end)
+        end
+        if InfoPF.Visible then PositionSidePanel(InfoPF) end
+        if InfoFF.Visible then PositionSidePanel(InfoFF) end
+    end
+
+    if C.RGB then
+        RGBHue = RGBHue + dt*C.RGBSpd*0.05
+    if RGBHue >= 1.0 then RGBHue = RGBHue - 1.0 end
+        AC = HSV(0)
+        pcall(function()
+            HdBar.BackgroundColor3 = AC
+            HdBarFx.BackgroundColor3 = AC
+            FtBar.BackgroundColor3 = AC
+            FtBarFx.BackgroundColor3 = AC
+            Logo.BackgroundColor3 = AC
+        end)
+    else
+        RefreshAccent()
+    end
+
+    local vp = Camera.ViewportSize
+    local cx = vp.X/2
+    local cy = vp.Y/2
+    local mp = UserInputService:GetMouseLocation()
+
+    FOVCirc.Position = mp
+    FOVCirc.Radius = C.AimFOV
+    FOVCirc.Thickness = C.FOVThick
+    FOVCirc.Color = GC(C.FOVC,0.33)
+    FOVCirc.Visible = C.ShowFOV and C.AimOn
+
+    -- Circulo do Silent FOV (centro do ecra, cor laranja)
+    SilentCirc.Position = Vector2.new(cx, cy)
+    SilentCirc.Radius = C.SilentFOV or 300
+    SilentCirc.Thickness = 1
+    SilentCirc.Color = Color3.fromRGB(255,165,0)
+    SilentCirc.Visible = C.SilentOn
+
+    local cs = C.CrossSz
+    local cg = C.CrossGap
+    local cc = GC(C.MenuC,0.1)
+    CH[1].From = Vector2.new(cx-cs-cg,cy)
+    CH[1].To = Vector2.new(cx-cg,cy)
+    CH[1].Color = cc
+    CH[1].Visible = C.Cross
+    CH[2].From = Vector2.new(cx+cg,cy)
+    CH[2].To = Vector2.new(cx+cs+cg,cy)
+    CH[2].Color = cc
+    CH[2].Visible = C.Cross
+    CH[3].From = Vector2.new(cx,cy-cs-cg)
+    CH[3].To = Vector2.new(cx,cy-cg)
+    CH[3].Color = cc
+    CH[3].Visible = C.Cross
+    CH[4].From = Vector2.new(cx,cy+cg)
+    CH[4].To = Vector2.new(cx,cy+cs+cg)
+    CH[4].Color = cc
+    CH[4].Visible = C.Cross
+
+    table.insert(fpsH, 1/math.max(dt,0.001))
+    if #fpsH > 30 then table.remove(fpsH,1) end
+    FpsL.Visible = C.FPSOn
+    if C.FPSOn and #fpsH > 0 then
+        local s = 0
+        for _,v in ipairs(fpsH) do s = s + v end
+        local fps = math.floor(s/#fpsH)
+        FpsL.Text = "FPS: "..fps
+        if fps > 45 then
+            FpsL.TextColor3 = Color3.fromRGB(80,255,80)
+        else
+            FpsL.TextColor3 = Color3.fromRGB(255,150,50)
+        end
+    end
+
+    local showH = C.Coords or C.Ping
+    HudF.Visible = showH
+    if showH then
+        local ch2 = LP.Character
+        local hr2 = ch2 and ch2:FindFirstChild("HumanoidRootPart")
+        local tx = ""
+        if C.Coords and hr2 then
+            local p = hr2.Position
+            tx = "XYZ: "..math.floor(p.X).." / "..math.floor(p.Y).." / "..math.floor(p.Z)
+        end
+        if C.Ping then
+            local ok, pg = pcall(function() return LP:GetNetworkPing() end)
+            if ok then
+                local sep = ""
+                if tx ~= "" then sep = "   " end
+                tx = tx..sep.."Ping: "..math.floor(pg*1000).."ms"
+            end
+        end
+        HudT.Text = tx
+    end
+
+    pcall(function()
+        if C.Bright then
+            Lighting.Ambient = Color3.fromRGB(255,255,255)
+            Lighting.Brightness = C.BrightV
+        else
+            Lighting.Ambient = oAmb
+            Lighting.Brightness = oBri
+        end
+    end)
+
+    pcall(function()
+        if C.NoFog then
+            Lighting.FogEnd = 1e6
+            Lighting.FogStart = 1e6
+        else
+            Lighting.FogEnd = oFE
+            Lighting.FogStart = oFS
+        end
+    end)
+
+    pcall(function()
+        if C.TimeOn then Lighting.ClockTime = C.TimeV end
+    end)
+
+    if C.NoSky ~= prevSky then
+        prevSky = C.NoSky
+        pcall(function()
+            if C.NoSky then
+                for _,v in ipairs(Lighting:GetChildren()) do
+                    if v:IsA("Sky") or v:IsA("Atmosphere") then v.Parent = game.ReplicatedStorage end
+                end
+            else
+                for _,v in ipairs(game.ReplicatedStorage:GetChildren()) do
+                    if v:IsA("Sky") or v:IsA("Atmosphere") then v.Parent = Lighting end
+                end
+            end
+        end)
+    end
+
+    local ch = LP.Character
+    local hm = ch and ch:FindFirstChildOfClass("Humanoid")
+    if hm then
+        if C.SpeedOn then
+            hm.WalkSpeed = C.SpeedV
+        elseif C.Sprint then
+            hm.WalkSpeed = C.SprintV
+        end
+        if C.HiJump then hm.JumpPower = C.JumpPow end
+        if C.God then hm.Health = hm.MaxHealth end
+        if C.AntiRag then
+            pcall(function()
+                hm:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+                hm:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+            end)
+        end
+    end
+
+    if C.LowGrav then
+        workspace.Gravity = C.GravV
+    else
+        workspace.Gravity = 196.2
+    end
+
+    if C.NoClip and ch then
+        for _,p in ipairs(ch:GetDescendants()) do
+            if p:IsA("BasePart") then p.CanCollide = false end
+        end
+    end
+
+    if C.ThirdP then
+        Camera.CameraType = Enum.CameraType.Scriptable
+        local hr3 = ch and ch:FindFirstChild("HumanoidRootPart")
+        if hr3 then
+            Camera.CFrame = CFrame.new(
+                hr3.Position + hr3.CFrame.LookVector*(-C.TPDist) + Vector3.new(0,4,0),
+                hr3.Position + hr3.CFrame.LookVector*10)
+        end
+    elseif Camera.CameraType==Enum.CameraType.Scriptable then
+        Camera.CameraType = Enum.CameraType.Custom
+    end
+
+    if C.FlyOn then
+        if not FlyA then FlyStart() end
+        if FlyA and FBV then
+            local dir = Vector3.zero
+            local cf = Camera.CFrame
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir = dir + cf.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir = dir - cf.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir = dir - cf.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir = dir + cf.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0,1,0) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir = dir - Vector3.new(0,1,0) end
+            if dir.Magnitude > 0 then
+                FBV.Velocity = dir.Unit * C.FlySpd
+            else
+                FBV.Velocity = Vector3.zero
+            end
+        end
+    elseif FlyA then
+        FlyStop()
+    end
+
+    if C.HideName and ch then
+        pcall(function()
+            for _,v in ipairs(ch:GetDescendants()) do
+                if v:IsA("BillboardGui") then v.Enabled = false end
+            end
+        end)
+    end
+
+    local bestT = nil
+    local bestD = C.AimFOV
+
+    for _,pl in ipairs(Players:GetPlayers()) do
+        if pl ~= LP then
+            local pc = pl.Character
+            if pc then
+                local phm = pc:FindFirstChildOfClass("Humanoid")
+                local phr = pc:FindFirstChild("HumanoidRootPart")
+                if phm and phr and phm.Health > 0 then
+                    local isFriend = IsFriend(pl)
+                    if C.AimOn and not isFriend and not (C.AimTeam and pl.Team==LP.Team) then
+                        local pn = AIMS[C.AimPart] or "Head"
+                        local pt = pc:FindFirstChild(pn) or phr
+                        local ps, pd, po = W2S(pt.Position)
+                        if po and pd > 0 then
+                            local ok2 = true
+                            if C.AimVis then
+                                local ray = Ray.new(Camera.CFrame.Position,(pt.Position-Camera.CFrame.Position).Unit*pd)
+                                local hit = workspace:FindPartOnRayWithIgnoreList(ray,{LP.Character})
+                                ok2 = (hit==nil or hit:IsDescendantOf(pc))
+                            end
+                            if ok2 then
+                                local d2 = (ps-mp).Magnitude
+                                if d2 < bestD then
+                                    bestD = d2
+                                    bestT = pt
+                                end
+                            end
+                        end
+                    end
+                    if isFriend then
+                        local esp = NewESP(pl)
+                        local headP = phr.Position + Vector3.new(0,2.5,0)
+                        if pc:FindFirstChild("Head") then headP = pc.Head.Position end
+                        local sH2, dH2, oH2 = W2S(headP)
+                        if oH2 and dH2 > 0 then
+                            esp.FL.Text = "<3 "..pl.DisplayName
+                            esp.FL.Position = Vector2.new(sH2.X, sH2.Y-28)
+                            esp.FL.Size = 15
+                            esp.FL.Color = Color3.fromRGB(50,255,80)
+                            esp.FL.Visible = true
+                        else
+                            esp.FL.Visible = false
+                        end
+                    else
+                        local e = ESPD[pl]
+                        if e then e.FL.Visible = false end
+                    end
+                    if not C.ESPOn then
+                        HideESP(pl)
+                    elseif C.ESPTeam and pl.Team==LP.Team then
+                        HideESP(pl)
+                    else
+                        local _, dep, onS = W2S(phr.Position)
+                        if not onS or dep <= 0 then
+                            HideESP(pl)
+                        else
+                            local myH = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+                            local dW = 0
+                            if myH then dW = (myH.Position-phr.Position).Magnitude end
+                            if dW > C.ESPMaxD then
+                                HideESP(pl)
+                            else
+                                local esp = NewESP(pl)
+                                local ec = GC(C.ESPC,0.15)
+                                local hp = phr.Position + Vector3.new(0,2.5,0)
+                                if pc:FindFirstChild("Head") then hp = pc.Head.Position end
+                                local fp = phr.Position - Vector3.new(0,3,0)
+                                local sH, dH, oH = W2S(hp)
+                                local sF, dF, oF = W2S(fp)
+                                if oH and oF and dH > 0 and dF > 0 then
+                                    local bH = math.abs(sF.Y-sH.Y)
+                                    if bH >= 5 then
+                                        local bW = bH*0.6
+                                        local cX = (sH.X+sF.X)/2
+                                        local cY = (sH.Y+sF.Y)/2
+                                        local cL = bW*0.25
+                                        esp.Bx.Visible = C.ESPBox and not C.ESPCorner
+                                        if C.ESPBox and not C.ESPCorner then
+                                            esp.Bx.Position = Vector2.new(cX-bW/2,cY-bH/2)
+                                            esp.Bx.Size = Vector2.new(bW,bH)
+                                            esp.Bx.Color = ec
+                                        end
+                                        for _,cl in ipairs(esp.Cn) do cl.Visible = C.ESPCorner end
+                                        if C.ESPCorner then
+                                            local x1 = cX-bW/2
+                                            local y1 = cY-bH/2
+                                            local x2 = cX+bW/2
+                                            local y2 = cY+bH/2
+                                            esp.Cn[1].From = Vector2.new(x1,y1); esp.Cn[1].To = Vector2.new(x1+cL,y1); esp.Cn[1].Color = ec
+                                            esp.Cn[2].From = Vector2.new(x1,y1); esp.Cn[2].To = Vector2.new(x1,y1+cL); esp.Cn[2].Color = ec
+                                            esp.Cn[3].From = Vector2.new(x2,y1); esp.Cn[3].To = Vector2.new(x2-cL,y1); esp.Cn[3].Color = ec
+                                            esp.Cn[4].From = Vector2.new(x2,y1); esp.Cn[4].To = Vector2.new(x2,y1+cL); esp.Cn[4].Color = ec
+                                            esp.Cn[5].From = Vector2.new(x1,y2); esp.Cn[5].To = Vector2.new(x1+cL,y2); esp.Cn[5].Color = ec
+                                            esp.Cn[6].From = Vector2.new(x1,y2); esp.Cn[6].To = Vector2.new(x1,y2-cL); esp.Cn[6].Color = ec
+                                            esp.Cn[7].From = Vector2.new(x2,y2); esp.Cn[7].To = Vector2.new(x2-cL,y2); esp.Cn[7].Color = ec
+                                            esp.Cn[8].From = Vector2.new(x2,y2); esp.Cn[8].To = Vector2.new(x2,y2-cL); esp.Cn[8].Color = ec
+                                        end
+                                        esp.Nm.Visible = C.ESPName
+                                        if C.ESPName then
+                                            esp.Nm.Text = pl.DisplayName
+                                            esp.Nm.Position = Vector2.new(cX,cY-bH/2-16)
+                                            esp.Nm.Size = C.ESPNSz
+                                            esp.Nm.Color = Color3.fromRGB(255,255,255)
+                                            esp.Nm.Outline = true
+                                            esp.Nm.Center = true
+                                            esp.Nm.Font = Drawing.Fonts.UI
+                                        end
+                                        esp.Ds.Visible = C.ESPDist
+                                        if C.ESPDist then
+                                            esp.Ds.Text = math.floor(dW).."m"
+                                            esp.Ds.Position = Vector2.new(cX,cY+bH/2+3)
+                                            esp.Ds.Size = 12
+                                            esp.Ds.Color = Color3.fromRGB(180,180,180)
+                                            esp.Ds.Outline = true
+                                            esp.Ds.Center = true
+                                            esp.Ds.Font = Drawing.Fonts.UI
+                                        end
+                                        local hpv = phm.Health/phm.MaxHealth
+                                        esp.Hb.Visible = C.ESPHp
+                                        esp.Hf.Visible = C.ESPHp
+                                        if C.ESPHp then
+                                            local bx = cX-bW/2-7
+                                            local by = cY-bH/2
+                                            esp.Hb.Position = Vector2.new(bx,by)
+                                            esp.Hb.Size = Vector2.new(4,bH)
+                                            esp.Hf.Position = Vector2.new(bx,by+bH*(1-hpv))
+                                            esp.Hf.Size = Vector2.new(4,bH*hpv)
+                                            esp.Hf.Color = Color3.fromRGB(math.floor(255*(1-hpv)),math.floor(255*hpv),0)
+                                        end
+                                        esp.Tr.Visible = C.ESPTrace
+                                        if C.ESPTrace then
+                                            esp.Tr.From = Vector2.new(cx,vp.Y)
+                                            esp.Tr.To = Vector2.new(cX,cY)
+                                            esp.Tr.Color = GC(C.TraceC,0.5)
+                                            esp.Tr.Thickness = 1
+                                        end
+                                        esp.Dt.Visible = C.ESPDot
+                                        if C.ESPDot then
+                                            esp.Dt.Position = sH
+                                            esp.Dt.Color = ec
+                                        end
+                                        if C.ESPSkel then
+                                            local sc = GC(C.SkelC,0.66)
+                                            local lks = SkelOf(pc)
+                                            for i=1,SKMAX do
+                                                local ln = esp.Sk[i]
+                                                local lk = lks[i]
+                                                if not lk then
+                                                    ln.Visible = false
+                                                else
+                                                    local pA = pc:FindFirstChild(lk[1])
+                                                    local pB = pc:FindFirstChild(lk[2])
+                                                    if pA and pB then
+                                                        local sA, dA, oA = W2S(pA.Position)
+                                                        local sB, dB, oB = W2S(pB.Position)
+                                                        if oA and oB and dA > 0 and dB > 0 then
+                                                            ln.From = sA
+                                                            ln.To = sB
+                                                            ln.Color = sc
+                                                            ln.Visible = true
+                                                        else
+                                                            ln.Visible = false
+                                                        end
+                                                    else
+                                                        ln.Visible = false
+                                                    end
+                                                end
+                                            end
+                                        else
+                                            for _,ln in ipairs(esp.Sk) do ln.Visible = false end
+                                        end
+                                    else
+                                        HideESP(pl)
+                                    end
+                                else
+                                    HideESP(pl)
+                                end
+                            end
+                        end
+                    end
+                else
+                    HideESP(pl)
+                end
+            else
+                HideESP(pl)
+            end
+        end
+    end
+
+    -- AIMBOT com AimKey configuravel e Prediction
+    local aimActive = false
+    local ak = C.AimKey or 2
+    if ak == 1 then
+        aimActive = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+    elseif ak == 2 then
+        aimActive = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+    elseif ak == 3 then
+        aimActive = UserInputService:IsKeyDown(Enum.KeyCode.E)
+    elseif ak == 4 then
+        aimActive = UserInputService:IsKeyDown(Enum.KeyCode.R)
+    elseif ak == 5 then
+        aimActive = UserInputService:IsKeyDown(Enum.KeyCode.Q)
+    end
+
+    if C.AimOn and bestT and aimActive then
+        local targetPos = bestT.Position
+        -- Prediction: prever posicao futura do alvo
+        if C.AimPred then
+            local vel = Vector3.new(0,0,0)
+            local pc2 = bestT.Parent
+            if pc2 then
+                local hrp = pc2:FindFirstChild("HumanoidRootPart")
+                if hrp and hrp:IsA("BasePart") then
+                    vel = hrp.AssemblyLinearVelocity
+                end
+            end
+            targetPos = targetPos + vel * (C.AimPredV or 5) * 0.01
+        end
+        Camera.CFrame = Camera.CFrame:Lerp(
+            CFrame.new(Camera.CFrame.Position, targetPos),
+            1 / (C.AimSmooth + 1))
+    end
+
+    -- SILENT AIM
+end)
+
+-- HEARTBEAT
+RunService.Heartbeat:Connect(function(dt)
+
+    if C.NoRecl then
+        Camera.CFrame = Camera.CFrame * CFrame.Angles(0.0007,0,0)
+    end
+    afkT = afkT + dt
+    if C.AntiAFK and afkT >= 60 then
+        afkT = 0
+        pcall(function()
+            local VU = game:GetService("VirtualUser")
+            VU:CaptureController()
+            VU:ClickButton2(Vector2.new())
+        end)
+    end
+    if C.InfAmmo then
+        local ch = LP.Character
+        if ch then
+            for _,tl in ipairs(ch:GetChildren()) do
+                if tl:IsA("Tool") then
+                    local am = tl:FindFirstChild("Ammo") or tl:FindFirstChild("ammo")
+                    if am and am:IsA("IntValue") then am.Value = 9999 end
+                end
+            end
+        end
+    end
+end)
+
+-- INF JUMP
+UserInputService.JumpRequest:Connect(function()
+    if not C.InfJump then return end
+    local ch = LP.Character
+    local hm = ch and ch:FindFirstChildOfClass("Humanoid")
+    if hm then hm:ChangeState(Enum.HumanoidStateType.Jumping) end
+end)
+
+-- AUTO RESPAWN
+LP.CharacterRemoving:Connect(function()
+    if C.AutoResp then
+        task.wait(0.1)
+        pcall(function() LP:LoadCharacter() end)
+    end
+end)
+
+
+
+-- SILENT AIM
+-- FireServer direto com dados do Remote Spy (getnilinstances para characters)
+local ShootRE = nil
+task.spawn(function()
+    pcall(function()
+        ShootRE = game:GetService("ReplicatedStorage")
+            :WaitForChild("Events",10)
+            :WaitForChild("RemoteEvents",10)
+            :WaitForChild("Shoot",10)
+    end)
+end)
+
+local function IsSilentKeyPressed(inp)
+    if SilentKey == Enum.UserInputType.MouseButton1 then
+        return inp.UserInputType == Enum.UserInputType.MouseButton1
+    elseif SilentKey == Enum.UserInputType.MouseButton2 then
+        return inp.UserInputType == Enum.UserInputType.MouseButton2
+    else
+        return inp.KeyCode == SilentKey
+    end
+end
+
+UserInputService.InputBegan:Connect(function(inp, gp)
+    if not C.SilentOn then return end
+    if SilentWaiting then return end
+    if not IsSilentKeyPressed(inp) then return end
+    if not ShootRE then return end
+
+    local head, hum = GetSilentTarget()
+    if not head or not hum then return end
+
+    local origin = Camera.CFrame.Position
+    local headPos = head.Position
+    local dir = (headPos - origin).Unit
+
+    local data = {
+        ["direction"]   = dir,
+        ["hitPosition"] = headPos,
+        ["origin"]      = origin,
+        ["hitInstance"] = head,
+        ["hitHumanoid"] = hum,
+        ["IsHeadshot"]  = true,
+    }
+    pcall(function() ShootRE:FireServer(data) end)
+end)
+
+-- AUTO-LOAD
+pcall(function()
+    if isfile and isfile(SAVE_PATH) then
+        LoadConfig()
+        print("[Velocity v4] Save carregado!")
+    end
+end)
+
+print("================================")
+print("  VELOCITY v4 - Carregado!")
+print("  INSERT -> Abrir/Fechar")
+print("  U/J Navegar | K/H Valor")
+print("================================")
+pcall(Rebuild)
